@@ -252,6 +252,21 @@ def unaryCases (a : Int) : List Case :=
    { fn := "from_int", args := [toString a],
      expected := s!"text {String.from_int (AInt.ofInt a)}" }]
 
+/-- The loops of `samples/loops.agc`, as `translator/` writes them
+(`Agentica/Samples/Loops.lean`). The ranges stay small: the Lean model lists
+every value of a range. -/
+def loopCases (a b : Int) : List Case :=
+  let x := AInt.ofInt a
+  let y := AInt.ofInt b
+  [{ fn := "sum_range", args := [toString a, toString b],
+     expected := showM (Samples.Loops.sum_range x y) },
+   { fn := "count_even", args := [toString a, toString b],
+     expected := showM (Samples.Loops.count_even x y) },
+   { fn := "first_above", args := [toString a, toString b],
+     expected := showResult (Samples.Loops.first_above x y) },
+   { fn := "walk", args := [toString a, toString b],
+     expected := showResult (Samples.Loops.walk x y) }]
+
 /-- The other readers of `std/binary`, as `translator/` writes them
 (`Agentica/Std/Binary.lean`), each with the text of its result. -/
 def readers : List (String × (Bytes → AInt → String)) :=
@@ -328,6 +343,15 @@ def fixedCases : List Case := Id.run do
       2147483647, 2147483648, -2147483648, -2147483649, 4294967295, 4294967296, intMax, intMin,
       258, -258, 16909060, 72623859790382856] do
     out := out ++ writerCases a ++ sizedCases a
+  for a in [-3, -1, 0, 1, 2, 5, 17] do
+    for b in [-3, -1, 0, 1, 2, 5, 17, 40] do
+      out := out ++ loopCases a b
+  -- A sum that overflows on its last value, up and down.
+  out := out ++ [(intMax - 2, intMax), (intMin, intMin + 3)].map fun (a, b) =>
+    { fn := "sum_range", args := [toString a, toString b],
+      expected := showM (Samples.Loops.sum_range (AInt.ofInt a) (AInt.ofInt b)) }
+  -- A walk that overflows on its last step.
+  out := out ++ loopCases (intMax - 2) 2
   for b in [[], [1], [1, 2, 255], List.replicate 300 7] do
     out := out ++ [frameCase b]
   for a in [[], [1], [1, 2, 255]] do
@@ -371,6 +395,10 @@ def randomCases (seed : UInt64) (perFunction : Nat) : List Case := Id.run do
     for (fn, f) in compares do
       out := out ++ [compareCase fn f a b]
     out := out ++ unaryCases a ++ bytesCases bytes i ++ sizedCases a ++ uint64Cases a b n
+    let (p, s8) := randomIn s (-20) 80
+    let (q, s9) := randomIn s8 (-20) 80
+    s := s9
+    out := out ++ loopCases p q
   return out
 
 def main : IO Unit := do

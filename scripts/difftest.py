@@ -33,7 +33,8 @@ FUNCTIONS = {
     "frame", "wrap_uint8", "wrap_uint16", "wrap_uint32", "wrap_uint64", "wrap_int8", "wrap_int16",
     "wrap_int32", "uint8_to_i", "uint16_to_i", "uint32_to_i", "int8_to_i", "int16_to_i", "int32_to_i",
     "uint64_to_i", "uint64_bit_and", "uint64_shift_right", "list_size", "list_at", "list_append",
-    "list_plus", "list_set", "list_reverse", "list_include",
+    "list_plus", "list_set", "list_reverse", "list_include", "sum_range", "count_even",
+    "first_above", "walk",
 }
 MIN_CASES = 40
 

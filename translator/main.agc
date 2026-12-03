@@ -17,6 +17,12 @@ JOBS = [
     path: "Agentica/Std/Binary.lean",
     namespace: "Agentica.Std.Binary",
   ),
+  Lean.Job(
+    source: "samples/loops.agc",
+    roots: ["sum_range", "count_even", "first_above", "walk"],
+    path: "Agentica/Samples/Loops.lean",
+    namespace: "Agentica.Samples.Loops",
+  ),
 ]
 
 def main() -> Void

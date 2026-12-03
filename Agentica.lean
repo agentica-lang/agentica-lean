@@ -18,6 +18,7 @@ import Agentica.Prelude.List.Include
 import Agentica.Prelude.List.Plus
 import Agentica.Prelude.List.Reverse
 import Agentica.Prelude.List.Set
+import Agentica.Prelude.Range
 import Agentica.Prelude.Result
 import Agentica.Prelude.Result.Unwrap
 import Agentica.Prelude.RuntimeError
@@ -27,6 +28,7 @@ import Agentica.Prelude.String.FromInt
 import Agentica.Prelude.UInt64.Bits
 import Agentica.Prelude.UInt64.ShiftRight
 import Agentica.Prelude.UInt64.ToI
+import Agentica.Samples.Loops
 import Agentica.Std.Binary
 import Agentica.Std.Binary.Proofs.Frame
 import Agentica.Std.Binary.Proofs.Read8

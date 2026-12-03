@@ -11,6 +11,7 @@
 # its own `call_` function, so a halt is a result only when its stack reaches
 # one of them (scripts/difftest.py checks).
 import Binary from "std/binary"
+import Loops from "../samples/loops"
 
 def call_add(a: Int, b: Int) -> String = "int #{a + b}"
 
@@ -129,6 +130,14 @@ def call_uint64_to_i(a: Int) -> String = "int #{a.wrap_uint64.to_i!}"
 def call_uint64_bit_and(a: Int, b: Int) -> String = "int #{a.wrap_uint64.bit_and(b.wrap_uint64)}"
 
 def call_uint64_shift_right(a: Int, n: Int) -> String = "int #{a.wrap_uint64.shift_right(n)}"
+
+def call_sum_range(a: Int, b: Int) -> String = "int #{Loops.sum_range(a, b)}"
+
+def call_count_even(a: Int, b: Int) -> String = "int #{Loops.count_even(a, b)}"
+
+def call_first_above(a: Int, b: Int) -> String = result_text(Loops.first_above(a, b))
+
+def call_walk(a: Int, b: Int) -> String = result_text(Loops.walk(a, b))
 
 def call_frame(payload: Bytes) -> String = result_bytes_text(Binary.frame(payload))
 
@@ -324,7 +333,7 @@ def arity(name: String) -> Int
     "add", "sub", "bit_and", "bit_or", "bit_xor", "shift_left", "shift_right", "shift_right_unsigned", "eq", "ne",
     "lt", "le", "gt", "ge", "at", "read_u16_le", "read_u16_be", "read_u32_le", "read_u64_le", "read_i64_le",
     "read_i16_le", "read_i32_le", "read_u8", "read_i8", "read_u32_be", "read_u64_be", "read_i16_be", "read_i32_be",
-    "read_i64_be", "uint64_bit_and", "uint64_shift_right",
+    "read_i64_be", "uint64_bit_and", "uint64_shift_right", "sum_range", "count_even", "first_above", "walk",
   ]
 
   return 2 if two.any? do |x| x == name end
@@ -467,7 +476,15 @@ def run_case(name: String, args: List[String]) -> String
   end
   a = ints[0]
   b = ints[1]
-  if name == "uint64_bit_and"
+  if name == "sum_range"
+    return call_sum_range(a, b)
+  elsif name == "count_even"
+    return call_count_even(a, b)
+  elsif name == "first_above"
+    return call_first_above(a, b)
+  elsif name == "walk"
+    return call_walk(a, b)
+  elsif name == "uint64_bit_and"
     return call_uint64_bit_and(a, b)
   elsif name == "uint64_shift_right"
     return call_uint64_shift_right(a, b)
