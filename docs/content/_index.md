@@ -11,11 +11,10 @@ agentica-lean translates pure [Agentica](https://github.com/agentica-lang/agenti
 
 ## What it does
 
-- A translator reads a checked Agentica program. It writes one Lean definition for each pure function.
+- A translator reads a checked Agentica program. It writes Lean definitions for the pure functions that a job names, and for the functions of its file that those call.
 - A Lean prelude models the Agentica types and builtins that the translated code calls. An `Int` is 64 bits, as in the VM.
 - Proofs about the translated functions sit beside them. The Lean kernel checks them.
-- The first target is the little-endian readers of `std/binary`.
-- Today the translator writes the integer readers and writers of `std/binary`, and the shape rules of ml's tensors.
+- Today the translator writes the readers and writers of `std/binary` (both byte orders, and `frame`) and the shape rules of ml's tensors.
 
 ## What is trusted
 

@@ -10,7 +10,7 @@ The translator takes pure functions. A pure function does no I/O, tasks, channel
 
 It reads the typed tree of each function through `Analysis.bodies`, from agentica's `std/analysis`. Agentica marks that API as experimental, so its shape may change between releases.
 
-It writes one Lean definition for each function. A function outside the subset is refused with a clear message.
+It writes a Lean definition for each function that a job names, and for each function of the same file that those call. A function it reaches that is outside the subset is refused with a clear message.
 
 ## What it accepts
 

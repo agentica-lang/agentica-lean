@@ -10,6 +10,7 @@ disableKinds = ["taxonomy", "term", "rss"]
 enableGitInfo = true
 
 [module.hugoVersion]
+  extended = true
   min = "0.167.0"
 
 [params]
