@@ -11,9 +11,9 @@ With `heads = kv * group`, the query `[b, heads, seq, d]` read as
 
 - `offset_fold`: both indices have one row-major offset, so the fold is a
   reshape and moves no data;
-- `folded_inBox`, `folded_inj`, `unfolded_inBox` and `folded_unfolded`: the
-  index map is a bijection between the two boxes, with `unfolded_index` its
-  inverse;
+- `folded_inBox`, `unfolded_inBox`, `folded_unfolded` and `unfolded_folded`:
+  the index map is a bijection between the two boxes, with `unfolded_index`
+  its inverse (`folded_inj` is a corollary);
 - `kv_head_folded`: the key and value head of the folded row is the one
   `Reference.attention` gives query head `h` (`gqa_kv_head`).
 
@@ -97,6 +97,10 @@ theorem folded_inj {group s h h' i i' : Nat} (hi : i < s) (hi' : i' < s)
   have hs : 0 < s := by omega
   have em' : h % group = h' % group := Nat.eq_of_mul_eq_mul_right hs em
   exact ⟨by rw [← m1, ← m2, e1, em'], rfl⟩
+
+/-- `unfolded_index` as the head and position that `folded_unfolded` folds. -/
+theorem unfolded_index_eq (k row group s : Nat) :
+    unfolded_index k row group s = [k * group + row / s, row % s] := rfl
 
 /-- A folded index inside `[b, kv, group * s, d]` unfolds into
 `[b, kv * group, s, d]`. -/
