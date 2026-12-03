@@ -172,6 +172,11 @@ all of it.
 - `Agentica/Std/Binary/Proofs/`: the theorems about the generated code,
   written by hand, one file per group of readers, then `Write.lean` (the
   writers), `RoundTrip.lean` (each writer read back) and `Frame.lean`.
+- `Agentica/Ml/Tensor/ShapeRules.lean`: generated from ml's
+  `tensor/src/shape_rules.agc`, read from `vendor/ml`. `scripts/ml.sh` puts
+  the commit of `ml-commit` there, so that file pins the source as the
+  binary pins `std/`. The file has no imports; a job reads one file, so an ml
+  file that calls another file waits for calls across files.
 - `agentica translator/main.agc` writes the files; `--check` translates
   again in memory and exits 1 naming each stale file. CI runs it with the
   pinned release.

@@ -26,6 +26,16 @@ JOBS = [
     path: "Agentica/Samples/Loops.lean",
     namespace: "Agentica.Samples.Loops",
   ),
+  Lean.Job(
+    source: "vendor/ml/tensor/src/shape_rules.agc",
+    roots: [
+      "gqa_group", "gqa_kv_head", "gqa_folded_query", "gqa_scores_shape", "gqa_full_scores", "gqa_context_shape",
+      "gqa_batch_dims", "folded_index", "offset", "matmul_rhs_contract", "matmul_lhs_contract", "matmul_shape",
+      "batch_matmul_batch", "batch_matmul_contract", "broadcast_dims", "broadcast_mismatch",
+    ],
+    path: "Agentica/Ml/Tensor/ShapeRules.lean",
+    namespace: "Agentica.Ml.Tensor.ShapeRules",
+  ),
 ]
 
 def main() -> Void

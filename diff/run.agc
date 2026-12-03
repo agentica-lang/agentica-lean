@@ -12,6 +12,15 @@
 # one of them (scripts/difftest.py checks).
 import Binary from "std/binary"
 import Loops from "../samples/loops"
+import ShapeRules from "../vendor/ml/tensor/src/shape_rules"
+
+# The argument kinds of each function of ml's ShapeRules: `l` a list of Ints, `i` an Int, `b` a Bool.
+SHAPE_ARGS = {
+  "gqa_group": "ii", "gqa_kv_head": "ii", "gqa_folded_query": "li", "gqa_scores_shape": "lii", "gqa_full_scores": "li",
+  "gqa_context_shape": "lii", "gqa_batch_dims": "", "folded_index": "iiii", "offset": "ll", "matmul_rhs_contract": "b",
+  "matmul_lhs_contract": "", "matmul_shape": "lli", "batch_matmul_batch": "i", "batch_matmul_contract": "i",
+  "broadcast_dims": "ii", "broadcast_mismatch": "ll",
+}
 
 def call_add(a: Int, b: Int) -> String = "int #{a + b}"
 
@@ -388,7 +397,96 @@ end
 
 # Checks and parses a case, then calls its builtin. Only the `call_` functions
 # may halt.
+def call_gqa_group(heads: Int, kv: Int) -> String = "int #{ShapeRules.gqa_group(heads, kv)}"
+
+def call_gqa_kv_head(head: Int, group: Int) -> String = "int #{ShapeRules.gqa_kv_head(head, group)}"
+
+def call_gqa_folded_query(q: List[Int], kv: Int) -> String = "list #{ints_text(ShapeRules.gqa_folded_query(q, kv))}"
+
+def call_gqa_scores_shape(q: List[Int], kv: Int, keys: Int) -> String
+  "list #{ints_text(ShapeRules.gqa_scores_shape(q, kv, keys))}"
+end
+
+def call_gqa_full_scores(q: List[Int], keys: Int) -> String = "list #{ints_text(ShapeRules.gqa_full_scores(q, keys))}"
+
+def call_gqa_context_shape(q: List[Int], kv: Int, dv: Int) -> String
+  "list #{ints_text(ShapeRules.gqa_context_shape(q, kv, dv))}"
+end
+
+def call_gqa_batch_dims() -> String = "list #{ints_text(ShapeRules.gqa_batch_dims())}"
+
+def call_folded_index(head: Int, position: Int, group: Int, seq: Int) -> String
+  "list #{ints_text(ShapeRules.folded_index(head, position, group, seq))}"
+end
+
+def call_offset(shape: List[Int], index: List[Int]) -> String = "int #{ShapeRules.offset(shape, index)}"
+
+def call_matmul_rhs_contract(transposed: Bool) -> String = "int #{ShapeRules.matmul_rhs_contract(transposed)}"
+
+def call_matmul_lhs_contract() -> String = "int #{ShapeRules.matmul_lhs_contract()}"
+
+def call_matmul_shape(lhs: List[Int], rhs: List[Int], axis: Int) -> String
+  "list #{ints_text(ShapeRules.matmul_shape(lhs, rhs, axis))}"
+end
+
+def call_batch_matmul_batch(rank: Int) -> String = "list #{ints_text(ShapeRules.batch_matmul_batch(rank))}"
+
+def call_batch_matmul_contract(rank: Int) -> String = "list #{ints_text(ShapeRules.batch_matmul_contract(rank))}"
+
+def call_broadcast_dims(from: Int, to: Int) -> String = "list #{ints_text(ShapeRules.broadcast_dims(from, to))}"
+
+def call_broadcast_mismatch(from: List[Int], to: List[Int]) -> String
+  "int #{ShapeRules.broadcast_mismatch(from, to)}"
+end
+
+# A case of ml's ShapeRules: each argument parsed by its kind, then the call.
+def run_shape_case(name: String, args: List[String]) -> String
+  kinds = SHAPE_ARGS[name].split("").select { |c| c != "" }
+  # An empty argument field splits into one empty string.
+  given = args.size
+  if args.size == 1 and args[0] == ""
+    given = 0
+  end
+  return "harness bad case: #{name} with #{given} arguments" if given != kinds.size
+  lists: List[List[Int]] = []
+  ints: List[Int] = []
+  flags: List[Bool] = []
+  for k in 0...kinds.size
+    if kinds[k] == "l"
+      items = parse_ints(args[k])
+      return "harness bad Ints: #{args[k]}" if not items.ok?
+      lists = lists.push(items.unwrap!)
+    elsif kinds[k] == "i"
+      value = args[k].to_i
+      return "harness bad Int: #{args[k]}" if not value.ok?
+      ints = ints.push(value.unwrap!)
+    else
+      return "harness bad Bool: #{args[k]}" if args[k] != "true" and args[k] != "false"
+      flags = flags.push(args[k] == "true")
+    end
+  end
+  case name
+    "gqa_group" -> call_gqa_group(ints[0], ints[1])
+    "gqa_kv_head" -> call_gqa_kv_head(ints[0], ints[1])
+    "gqa_folded_query" -> call_gqa_folded_query(lists[0], ints[0])
+    "gqa_scores_shape" -> call_gqa_scores_shape(lists[0], ints[0], ints[1])
+    "gqa_full_scores" -> call_gqa_full_scores(lists[0], ints[0])
+    "gqa_context_shape" -> call_gqa_context_shape(lists[0], ints[0], ints[1])
+    "gqa_batch_dims" -> call_gqa_batch_dims()
+    "folded_index" -> call_folded_index(ints[0], ints[1], ints[2], ints[3])
+    "offset" -> call_offset(lists[0], lists[1])
+    "matmul_rhs_contract" -> call_matmul_rhs_contract(flags[0])
+    "matmul_lhs_contract" -> call_matmul_lhs_contract()
+    "matmul_shape" -> call_matmul_shape(lists[0], lists[1], ints[0])
+    "batch_matmul_batch" -> call_batch_matmul_batch(ints[0])
+    "batch_matmul_contract" -> call_batch_matmul_contract(ints[0])
+    "broadcast_dims" -> call_broadcast_dims(ints[0], ints[1])
+    _ -> call_broadcast_mismatch(lists[0], lists[1])
+  end
+end
+
 def run_case(name: String, args: List[String]) -> String
+  return run_shape_case(name, args) if SHAPE_ARGS.key?(name)
   return run_list_case(name, args) if name == "from_list" or name == "unwrap" or name == "plus"
   list_loops = ["prefix_sums", "index_of", "unique_reversed", "bump", "twice"]
   return run_ints_case(name, args) if name.start_with?("list_") or list_loops.include?(name)

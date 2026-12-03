@@ -76,6 +76,11 @@ jobs:
           agentica lint --strict translator
           agentica test translator
 
+      # agentica-lang/ml at the commit of `ml-commit`, the source of
+      # Agentica/Ml/ and of its difftest cases.
+      - name: Fetch the pinned ml
+        run: scripts/ml.sh
+
       # A stale file must fail the check.
       - name: Check the translations
         run: |

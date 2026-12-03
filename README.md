@@ -20,6 +20,8 @@ A proof here is about the Lean code. It says something about the real program on
 - **The prelude** models the VM: each builtin in Lean does what the C code does. This is not proved either. The prelude follows the VM code, the builtin catalog and the site page of agentica, and the differential tests check it on their inputs. A bug on an input that no test covers can still pass.
 - **The Lean kernel** checks every proof (see below).
 
+The ml code translated under `Agentica/Ml/` is the agentica-lang/ml commit in `ml-commit`. A proof about it holds for that commit; moving it is like moving the agentica pin: change the commit, translate again, and fix what breaks.
+
 The C code of the VM is not proved here, only tested through the binary. The tests run one pinned `agentica` release; a new release is checked when CI moves to it. Proofs of the C code itself (for example with CBMC) belong in the agentica repo.
 
 ## Use it
