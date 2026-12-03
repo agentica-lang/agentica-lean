@@ -42,7 +42,8 @@ Agentica/        the checked Lean code: Prelude/ (the model of the VM),
                  Offset (row-major offset), Gqa (the GQA fold) and
                  Broadcast (the broadcast rule) on Nat,
                  Matmul (dot_general over any element type, the matmul
-                 shapes)
+                 shapes), BatchMatmul (the dot_general shape rules, the
+                 batch_matmul axes)
   Std/Binary/Proofs/  theorems about the generated code, by hand
 ml-commit        the agentica-lang/ml commit that Agentica/Ml/ translates
 scripts/ml.sh    puts that commit in vendor/ml (not committed); run it
