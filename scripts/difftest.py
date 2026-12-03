@@ -32,7 +32,8 @@ FUNCTIONS = {
     "write_u32_le", "write_i32_be", "write_i32_le", "write_u64_be", "write_u64_le", "write_i64_be", "write_i64_le",
     "frame", "wrap_uint8", "wrap_uint16", "wrap_uint32", "wrap_uint64", "wrap_int8", "wrap_int16",
     "wrap_int32", "uint8_to_i", "uint16_to_i", "uint32_to_i", "int8_to_i", "int16_to_i", "int32_to_i",
-    "uint64_to_i", "uint64_bit_and", "uint64_shift_right",
+    "uint64_to_i", "uint64_bit_and", "uint64_shift_right", "list_size", "list_at", "list_append",
+    "list_plus", "list_set", "list_reverse", "list_include",
 }
 MIN_CASES = 40
 
@@ -41,7 +42,7 @@ MIN_CASES = 40
 # function of diff/run.agc, the one that calls the builtin.
 HARNESS = {
     "main", "run_case", "arity", "takes_bytes", "parse_bytes", "result_text", "bytes_text", "error_text",
-    "parse_ints", "run_list_case", "result_bytes_text",
+    "parse_ints", "run_list_case", "result_bytes_text", "run_ints_case", "ints_text",
 }
 PROGRAM = "diff/run.agc"
 
@@ -154,16 +155,16 @@ def self_test(agentica: str, text: str) -> int:
     """Each planted input must fail, for its own reason."""
     lines = text.splitlines(keepends=True)
 
-    def planted_missing_argument() -> str:
-        # The first `at` case that halts, with its index argument dropped: it
-        # must not pass as the halt of Bytes.at.
+    def planted_missing_argument(function: str) -> str:
+        # The first `function` case that halts, with its index argument
+        # dropped: it must not pass as the halt of the index.
         out = list(lines)
         for k, line in enumerate(out):
             id_, fn, args, expected = line.rstrip("\n").split("\t")
-            if fn == "at" and expected.startswith("halt"):
+            if fn == function and expected.startswith("halt"):
                 out[k] = "\t".join([id_, fn, args.split(" ")[0], expected]) + "\n"
                 return "".join(out)
-        raise AssertionError("no halting at case")
+        raise AssertionError(f"no halting {function} case")
 
     def planted_changed_value() -> str:
         out = list(lines)
@@ -209,7 +210,9 @@ def self_test(agentica: str, text: str) -> int:
         ("an empty case file", "", "no cases"),
         ("a case list without add", "".join(l for l in lines if "\tadd\t" not in l),
          "functions differ"),
-        ("a case with a missing argument", planted_missing_argument(), "harness bad case"),
+        ("an at case with a missing argument", planted_missing_argument("at"), "harness bad case"),
+        ("a list_at case with a missing argument", planted_missing_argument("list_at"),
+         "harness bad case"),
         ("a changed expected value", planted_changed_value(), None),
         ("a wrong error kind", planted_wrong_kind(), None),
     ]
