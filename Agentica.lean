@@ -2,8 +2,10 @@
 -- an import below the module doc would not parse.
 import Agentica.Ml.Tensor.ShapeRules
 import Agentica.Ml.Tensor.ShapeRules.Proofs.Gqa
+import Agentica.Ml.Tensor.ShapeRules.Proofs.Matmul
 import Agentica.Ml.Tensor.ShapeRules.Proofs.Offset
 import Agentica.Model.Gqa
+import Agentica.Model.Matmul
 import Agentica.Model.Offset
 import Agentica.Prelude.Bytes
 import Agentica.Prelude.Bytes.FromList
