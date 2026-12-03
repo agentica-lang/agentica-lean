@@ -1,5 +1,6 @@
 -- The imports of every module under Agentica/ go here, at the top of the file:
 -- an import below the module doc would not parse.
+import Agentica.Ml.Tensor.ShapeRules
 import Agentica.Prelude.Bytes
 import Agentica.Prelude.Bytes.FromList
 import Agentica.Prelude.Bytes.Plus

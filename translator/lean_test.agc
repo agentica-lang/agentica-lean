@@ -261,6 +261,36 @@ def test_keeps_an_index_as_a_statement() -> Result[Void]
   Test.assert(text.include?("    let _ ← Agentica.List.at xs i\n    Pure.pure ()\n"), text)
 end
 
+def test_writes_mul_div_and_mod() -> Result[Void]
+  source = <<~AGC
+    def cell(at: Int, group: Int, seq: Int) -> Int
+      (at % group) * seq + at / group
+    end
+  AGC
+  text = try translate(source, ["cell"])
+  Test.assert(
+    text.include?(
+      <<~LEAN,
+    def cell («at» group seq : AInt) : M AInt := do
+      let t1 ← Agentica.AInt.mod «at» group
+      let t2 ← Agentica.AInt.mul t1 seq
+      let t3 ← Agentica.AInt.div «at» group
+      Agentica.AInt.add t2 t3
+  LEAN
+    ),
+    text,
+  )
+end
+
+def test_refuses_division_on_floats() -> Result[Void]
+  source = <<~AGC
+    def half(x: Float) -> Float
+      x / 2.0
+    end
+  AGC
+  refused(source, ["half"], "Float")
+end
+
 def test_refuses_a_for_over_bytes() -> Result[Void]
   source = <<~AGC
     def total(data: Bytes) -> Int

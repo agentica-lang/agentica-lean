@@ -36,8 +36,14 @@ FUNCTIONS = {
     "list_plus", "list_set", "list_reverse", "list_include", "sum_range", "count_even",
     "first_above", "walk", "prefix_sums", "index_of", "unique_reversed", "bump",
     "count_inclusive", "grow", "twice", "pairs_to", "walk_from", "mul", "div", "mod",
+    "gqa_group", "gqa_kv_head", "gqa_folded_query", "gqa_scores_shape", "gqa_full_scores",
+    "gqa_context_shape", "gqa_batch_dims", "folded_index", "offset", "matmul_rhs_contract",
+    "matmul_lhs_contract", "matmul_shape", "batch_matmul_batch", "batch_matmul_contract",
+    "broadcast_dims", "broadcast_mismatch",
 }
 MIN_CASES = 40
+# Functions with fewer possible inputs than MIN_CASES: every input is a case.
+FEW_INPUTS = {"gqa_batch_dims": 1, "matmul_lhs_contract": 1, "matmul_rhs_contract": 2}
 
 # The functions of diff/run.agc. A halt is a result only when the first of
 # them on the stack (from the top; frames of std/ come before) is a `call_`
@@ -45,6 +51,7 @@ MIN_CASES = 40
 HARNESS = {
     "main", "run_case", "arity", "takes_bytes", "parse_bytes", "result_text", "bytes_text", "error_text",
     "parse_ints", "run_list_case", "result_bytes_text", "run_ints_case", "ints_text",
+    "run_shape_case",
 }
 PROGRAM = "diff/run.agc"
 
@@ -73,9 +80,10 @@ def read_cases(text: str) -> list[tuple[int, str, str, str]]:
     if set(counts) != FUNCTIONS:
         raise HarnessError(f"functions differ: missing {sorted(FUNCTIONS - set(counts))}, "
                            f"unknown {sorted(set(counts) - FUNCTIONS)}")
-    few = sorted(fn for fn, n in counts.items() if n < MIN_CASES)
+    few = sorted(f"{fn} ({n} < {FEW_INPUTS.get(fn, MIN_CASES)})" for fn, n in counts.items()
+                 if n < FEW_INPUTS.get(fn, MIN_CASES))
     if few:
-        raise HarnessError(f"fewer than {MIN_CASES} cases for {few}")
+        raise HarnessError(f"too few cases for {few}")
     return cases
 
 
@@ -214,6 +222,8 @@ def self_test(agentica: str, text: str) -> int:
          "functions differ"),
         ("an at case with a missing argument", planted_missing_argument("at"), "harness bad case"),
         ("a list_at case with a missing argument", planted_missing_argument("list_at"),
+         "harness bad case"),
+        ("an offset case with a missing argument", planted_missing_argument("offset"),
          "harness bad case"),
         ("a changed expected value", planted_changed_value(), None),
         ("a wrong error kind", planted_wrong_kind(), None),

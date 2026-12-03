@@ -10,7 +10,7 @@ The plan is in issue #3, and the design in [docs/translator.md](docs/translator.
 - **A Lean prelude** that models the Agentica types and builtins the translated code calls. An `Int` is 64 bits, as in the VM, and a runtime error is its diagnostic code (`RUNTIME-...`), never its message. Each builtin in the prelude comes with theorems about it; the first one is `Int.shift_right_unsigned` (`Agentica/Prelude/Int/ShiftRightUnsigned.lean`).
 - **Proofs** about the translated functions, beside them, checked by the Lean kernel. The first target is the little-endian readers of `std/binary`: the shifts and ORs equal `b0 + 256*b1 + ...`.
 
-**Status (December 2026):** Done today: the prelude for `Int`, the sized integer types (`UInt8` ... `UInt64`, `Int8` ... `Int32`), `Bytes`, `Result` and `List` (`size`, `[i]`, `push`, `+`, `set`, `reverse`, `include?`), the translator (`translator/`), which writes every integer reader and writer of `std/binary` (8, 16, 32 and 64 bits, big- and little-endian), `read_frame_length` and `frame` to `Agentica/Std/Binary.lean` from the typed tree of `Analysis.bodies` ([agentica#1159](https://github.com/agentica-lang/agentica/issues/1159)), and proofs about them (`Agentica/Std/Binary/Proofs/`), with each writer read back by its reader. The differential test runs them and the prelude against agentica 0.41.0.
+**Status (December 2026):** Done today: the prelude for `Int`, the sized integer types (`UInt8` ... `UInt64`, `Int8` ... `Int32`), `Bytes`, `Result` and `List` (`size`, `[i]`, `push`, `+`, `set`, `reverse`, `include?`), the translator (`translator/`), which writes every integer reader and writer of `std/binary` (8, 16, 32 and 64 bits, big- and little-endian), `read_frame_length` and `frame` to `Agentica/Std/Binary.lean` from the typed tree of `Analysis.bodies` ([agentica#1159](https://github.com/agentica-lang/agentica/issues/1159)), and proofs about them (`Agentica/Std/Binary/Proofs/`), with each writer read back by its reader; and ml's `ShapeRules` (`tensor/src/shape_rules.agc`, at the commit of `ml-commit`) to `Agentica/Ml/Tensor/ShapeRules.lean`. The differential test runs them and the prelude against agentica 0.41.0.
 
 ## What is trusted
 
@@ -19,6 +19,8 @@ A proof here is about the Lean code. It says something about the real program on
 - **The translator** writes Lean that means the same as the `.agc` source. It is not proved. CI checks that the committed translation matches its source (a `--check` mode), and a differential test runs the same inputs through the real `agentica` binary and through the Lean code, comparing values and diagnostic codes.
 - **The prelude** models the VM: each builtin in Lean does what the C code does. This is not proved either. The prelude follows the VM code, the builtin catalog and the site page of agentica, and the differential tests check it on their inputs. A bug on an input that no test covers can still pass.
 - **The Lean kernel** checks every proof (see below).
+
+The ml code translated under `Agentica/Ml/` is the agentica-lang/ml commit in `ml-commit`. A proof about it holds for that commit; moving it is like moving the agentica pin: change the commit, translate again, and fix what breaks.
 
 The C code of the VM is not proved here, only tested through the binary. The tests run one pinned `agentica` release; a new release is checked when CI moves to it. Proofs of the C code itself (for example with CBMC) belong in the agentica repo.
 

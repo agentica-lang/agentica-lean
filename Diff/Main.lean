@@ -323,6 +323,124 @@ def bytesCases (b : List UInt8) (i : Int) : List Case :=
     { fn := "read_frame_length", args := [showBytes b, toString i, toString m],
       expected := showResult (Std.Binary.read_frame_length bytes (AInt.ofInt i) (AInt.ofInt m)) }
 
+namespace Shape
+
+open Agentica.Ml.Tensor.ShapeRules
+
+def ints (xs : List Int) : List AInt := xs.map AInt.ofInt
+
+def int (n : Int) : AInt := AInt.ofInt n
+
+def mk (fn : String) (args : List String) (expected : String) : Case :=
+  { fn := fn, args := args, expected := expected }
+
+/-- The functions of ml's `ShapeRules` (`Agentica/Ml/Tensor/ShapeRules.lean`).
+The ranks and the ranges stay small: the Lean model lists every value of a
+range. -/
+def cases : List Case := Id.run do
+  let mut out : List Case := []
+  for a in [-8, -1, 0, 1, 2, 3, 7, 8, intMin, intMax] do
+    for b in [-2, -1, 0, 1, 2, 4] do
+      out := out ++
+        [mk "gqa_group" [toString a, toString b] (showM (gqa_group (int a) (int b))),
+         mk "gqa_kv_head" [toString a, toString b] (showM (gqa_kv_head (int a) (int b)))]
+  for h in [0, 1, 5, 7, -1] do
+    for i in [0, 2] do
+      for g in [0, 1, 2, 4] do
+        for seq in [1, 3, intMax] do
+          out := out ++ [mk "folded_index" [toString h, toString i, toString g, toString seq]
+              (showListM (folded_index (int h) (int i) (int g) (int seq)))]
+  -- Every index of each shape, then indices too short, outside the shape or
+  -- whose offset overflows.
+  let shapes : List (List Int) := [[], [3], [2, 3], [2, 3, 4], [1, 4, 2, 3]]
+  for s in shapes do
+    let boxes := s.foldr (fun n acc => (List.range n.toNat).flatMap fun (k : Nat) => acc.map ((k : Int) :: ·)) [[]]
+    for ix in boxes do
+      out := out ++ [mk "offset" [showInts s, showInts ix] (showM (offset (ints s) (ints ix)))]
+  let big : Int := 4294967296
+  for (s, ix) in ([([2, 3], [0]), ([2, 3], [0, 5]), ([3], []), ([big, big, big], [1, 0, 0]),
+      ([2, 3], [-1, 0])] : List (List Int × List Int)) do
+    out := out ++ [mk "offset" [showInts s, showInts ix] (showM (offset (ints s) (ints ix)))]
+  let qs : List (List Int) := [[1, 8, 4, 16], [2, 6, 3, 5], [1, 4, 2, 8], [3, 12, 2, 7], [1, 2], [], [2, 6, 3],
+    [1, 8, intMax, 2], [intMin, -1, 2, 3]]
+  for q in qs do
+    for kv in [1, 2, 4, 0, 3, -1] do
+      out := out ++ [mk "gqa_folded_query" [showInts q, toString kv]
+          (showListM (gqa_folded_query (ints q) (int kv)))]
+      for n in [5, 7] do
+        out := out ++
+          [mk "gqa_scores_shape" [showInts q, toString kv, toString n]
+              (showListM (gqa_scores_shape (ints q) (int kv) (int n))),
+           mk "gqa_context_shape" [showInts q, toString kv, toString n]
+               (showListM (gqa_context_shape (ints q) (int kv) (int n)))]
+    for keys in [5, 7, 0, -1, intMax] do
+      out := out ++ [mk "gqa_full_scores" [showInts q, toString keys]
+          (showListM (gqa_full_scores (ints q) (int keys)))]
+  out := out ++ [mk "gqa_batch_dims" [] (showListM gqa_batch_dims),
+    mk "matmul_lhs_contract" [] (showM matmul_lhs_contract)]
+  for b in [true, false] do
+    out := out ++ [mk "matmul_rhs_contract" [toString b] (showM (matmul_rhs_contract b))]
+  for lhs in [[2, 3], [], [7, 1, 9]] do
+    for rhs in [[3, 4], [4, 3], [5], []] do
+      for axis in [0, 1, 2, -1, intMin] do
+        out := out ++ [mk "matmul_shape" [showInts lhs, showInts rhs, toString axis]
+            (showListM (matmul_shape (ints lhs) (ints rhs) (int axis)))]
+  let ranks := (List.range 44).map (fun (k : Nat) => (k : Int) - 3) ++ [intMin, intMin + 1]
+  for rank in ranks do
+    out := out ++ [mk "batch_matmul_batch" [toString rank]
+        (showListM (batch_matmul_batch (int rank)))]
+  for rank in ranks ++ [intMax] do
+    out := out ++ [mk "batch_matmul_contract" [toString rank]
+        (showListM (batch_matmul_contract (int rank)))]
+  for a in [-2, -1, 0, 1, 2, 3, 4] do
+    for b in [0, 1, 2, 4, 6, intMin] do
+      out := out ++ [mk "broadcast_dims" [toString a, toString b]
+          (showListM (broadcast_dims (int a) (int b)))]
+  for a in [[], [1], [3], [1, 3], [2, 3], [4, 1], [5, 1, 7], [1, 2, 3]] do
+    for b in [[3], [2, 3], [4, 3], [4, 1, 3], [5, 6, 7], []] do
+      out := out ++ [mk "broadcast_mismatch" [showInts a, showInts b]
+          (showM (broadcast_mismatch (ints a) (ints b)))]
+  return out
+
+/-- Random cases from `seed`, `count` per function: small shapes with an
+index that is sometimes outside them, and small heads, groups and lists. -/
+def randomCases (seed : UInt64) (count : Nat) : List Case := Id.run do
+  let mut out : List Case := []
+  let mut s := seed
+  for _ in [0:count] do
+    let (rank, s1) := randomIn s 0 5
+    let mut shape : List Int := []
+    let mut index : List Int := []
+    let mut t := s1
+    for _ in [0:rank.toNat] do
+      let (d, t1) := randomIn t 1 5
+      let (k, t2) := randomIn t1 (-1) (d.toNat + 2)
+      shape := shape ++ [d]
+      index := index ++ [k]
+      t := t2
+    let (h, s2) := randomIn t (-1) 17
+    let (i, s3) := randomIn s2 0 8
+    let (g, s4) := randomIn s3 0 5
+    let (seq, s5) := randomIn s4 1 8
+    let (heads, s6) := randomIn s5 (-2) 34
+    let (kv, s7) := randomIn s6 (-1) 9
+    let (q, s8) := randomInts s7
+    let (to, s9) := randomInts s8
+    s := s9
+    out := out ++
+      [mk "offset" [showInts shape, showInts index] (showM (offset (ints shape) (ints index))),
+       mk "folded_index" [toString h, toString i, toString g, toString seq]
+         (showListM (folded_index (int h) (int i) (int g) (int seq))),
+       mk "gqa_group" [toString heads, toString kv] (showM (gqa_group (int heads) (int kv))),
+       mk "gqa_kv_head" [toString h, toString g] (showM (gqa_kv_head (int h) (int g))),
+       mk "gqa_folded_query" [showInts q, toString kv]
+         (showListM (gqa_folded_query (ints q) (int kv))),
+       mk "broadcast_mismatch" [showInts q, showInts to]
+         (showM (broadcast_mismatch (ints q) (ints to)))]
+  return out
+
+end Shape
+
 /-- The fixed cases: the edges of every function. -/
 def fixedCases : List Case := Id.run do
   let mut out : List Case := []
@@ -445,7 +563,7 @@ def randomCases (seed : UInt64) (perFunction : Nat) : List Case := Id.run do
   return out
 
 def main : IO Unit := do
-  let cases := fixedCases ++ randomCases 20261109 40
+  let cases := fixedCases ++ Shape.cases ++ randomCases 20261109 40 ++ Shape.randomCases 20261203 40
   let mut id := 0
   for c in cases do
     IO.println s!"{id}\t{c.fn}\t{" ".intercalate c.args}\t{c.expected}"
