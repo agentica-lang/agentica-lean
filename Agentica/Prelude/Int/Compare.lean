@@ -65,6 +65,18 @@ example : AInt.lt (ofInt (-1)) (ofInt 0) = true := rfl
 
 example : AInt.gt (ofInt (-9223372036854775808)) (ofInt 9223372036854775807) = false := rfl
 
+/-- On two values that fit in an `Int`, `!=` is `!=` of naturals. -/
+theorem ne_ofInt_nat {a b : Nat} (ha : a < 2 ^ 63) (hb : b < 2 ^ 63) :
+    AInt.ne (AInt.ofInt a) (AInt.ofInt b) = (a != b) := by
+  have ea := ofInt_toInt ha
+  have eb := ofInt_toInt hb
+  by_cases h : a = b
+  · subst h; simp [AInt.ne]
+  · have : AInt.ofInt a ≠ AInt.ofInt b := fun e => h (by
+      have := congrArg (fun x : AInt => x.bits.toInt) e
+      simp only [ea, eb] at this; exact_mod_cast this)
+    simp [AInt.ne, this, h]
+
 end AInt
 
 end Agentica

@@ -86,6 +86,14 @@ example : Range.exclusive (AInt.ofInt 3) (AInt.ofInt 3) = [] := by decide
 
 example : Range.inclusive (AInt.ofInt 3) (AInt.ofInt 2) = [] := by decide
 
+/-- `0...n` as the values `0`, ..., `n - 1`. -/
+theorem exclusive_zero (n : Nat) (hn : n < 2 ^ 63) :
+    Range.exclusive (AInt.ofInt 0) (AInt.ofInt n) =
+      (_root_.List.range n).map fun (j : Nat) => AInt.ofInt j := by
+  have h0 : (AInt.ofInt 0).bits.toInt = 0 := by decide
+  simp only [Range.exclusive, h0, AInt.ofInt_toInt hn, Int.sub_zero, Int.toNat_natCast,
+    Int.zero_add]
+
 end Range
 
 end Agentica

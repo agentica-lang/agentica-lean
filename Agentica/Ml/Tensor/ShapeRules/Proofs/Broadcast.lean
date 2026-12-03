@@ -7,7 +7,8 @@ import Agentica.Model.Broadcast
 `broadcast_dims` and `broadcast_mismatch` of ml's `ShapeRules`, as translated,
 give the hand models of `Agentica/Model/Broadcast.lean` when `from` has at
 most the rank of `to` (ml checks it first) and the ranks and sizes fit in an
-`Int`. So `check_broadcast` accepts exactly the shapes that `Fits`.
+`Int`. So, after its rank and volume checks, `check_broadcast` (not
+translated) accepts exactly the shapes that `Fits`.
 -/
 
 namespace Agentica.Ml.Tensor.ShapeRules.Proofs
@@ -53,31 +54,13 @@ theorem find?_map_congr {α β : Type} (l : _root_.List α) (f : α → β) (p :
     · exact ih fun y hy => h y (by simp [hy])
     · rfl
 
-theorem ne_ofNat {a b : Nat} (ha : a < 2 ^ 63) (hb : b < 2 ^ 63) :
-    AInt.ne (AInt.ofInt a) (AInt.ofInt b) = (a != b) := by
-  have ea := AInt.ofInt_toInt ha
-  have eb := AInt.ofInt_toInt hb
-  by_cases h : a = b
-  · subst h; simp [AInt.ne]
-  · have : AInt.ofInt a ≠ AInt.ofInt b := fun e => h (by
-      have := congrArg (fun x : AInt => x.bits.toInt) e
-      simp only [ea, eb] at this; exact_mod_cast this)
-    simp [AInt.ne, this, h]
-
-theorem range_zero (n : Nat) (hn : n < 2 ^ 63) :
-    Range.exclusive (AInt.ofInt 0) (AInt.ofInt n) =
-      (_root_.List.range n).map fun (j : Nat) => AInt.ofInt j := by
-  have h0 : (AInt.ofInt 0).bits.toInt = 0 := by decide
-  simp only [Range.exclusive, h0, AInt.ofInt_toInt hn, Int.sub_zero, Int.toNat_natCast,
-    Int.zero_add]
-
 /-- The translated `broadcast_dims` is the model when `from_rank ≤ to_rank`
 and both fit in an `Int`. -/
 theorem broadcast_dims_eq (f t : Nat) (hft : f ≤ t) (ht : t < 2 ^ 63) :
     ShapeRules.broadcast_dims (AInt.ofInt f) (AInt.ofInt t) =
       pure (ints (Model.broadcast_dims f t)) := by
   unfold ShapeRules.broadcast_dims
-  rw [range_zero f (by omega)]
+  rw [Range.exclusive_zero f (by omega)]
   dsimp only
   rw [forIn_push _ _ _ (fun x => AInt.ofInt ((t - f : Nat) + x.bits.toInt.toNat : Nat))]
   · simp [ints, Model.broadcast_dims, pure, Except.pure, bind, Except.bind]
@@ -105,13 +88,13 @@ theorem broadcast_mismatch_eq (src dst : _root_.List Nat) (hl : src.length ≤ d
   unfold ShapeRules.broadcast_mismatch
   rw [size_ints, size_ints, AInt.sub_ofNat hn hl]
   simp only [pure, Except.pure, bind, Except.bind]
-  rw [range_zero _ (by omega)]
-  rw [forIn_find _ (fun x => Model.bad src dst x.bits.toInt.toNat) id]
+  rw [Range.exclusive_zero _ (by omega)]
+  rw [forIn_find _ (fun x => Model.broadcast_bad src dst x.bits.toInt.toNat) id]
   · simp only [pure, Except.pure]
-    rw [find?_map_congr _ _ _ (Model.bad src dst) fun j hj => by
+    rw [find?_map_congr _ _ _ (Model.broadcast_bad src dst) fun j hj => by
       simp only [List.mem_range] at hj
       rw [AInt.ofInt_toInt (show j < 2 ^ 63 by omega), Int.toNat_natCast]]
-    cases hm : (_root_.List.range src.length).find? (Model.bad src dst) with
+    cases hm : (_root_.List.range src.length).find? (Model.broadcast_bad src dst) with
     | none => simp [Model.broadcast_mismatch, hm]; rfl
     | some i => simp [Model.broadcast_mismatch, hm]
   · intro x hx
@@ -125,11 +108,12 @@ theorem broadcast_mismatch_eq (src dst : _root_.List Nat) (hl : src.length ≤ d
     rw [List.at_ofInt (ints src) j (by simp [ints]; omega) hsl, AInt.add_ofNat (by omega)]
     simp only [pure, Except.pure, ints, List.getElem_map]
     rw [List.at_ofInt _ _ (by simp; omega) (by simpa [ints] using hdl)]
-    simp only [List.getElem_map, ne_ofNat hsj hdk, AInt.ofInt_toInt (show j < 2 ^ 63 by omega),
-      Int.toNat_natCast, id, Model.bad, Model.lead, List.getElem?_eq_getElem hj,
+    simp only [List.getElem_map, AInt.ne_ofInt_nat hsj hdk,
+      AInt.ofInt_toInt (show j < 2 ^ 63 by omega),
+      Int.toNat_natCast, id, Model.broadcast_bad, Model.broadcast_lead, List.getElem?_eq_getElem hj,
       List.getElem?_eq_getElem hk, Option.getD_some]
     have e1 : AInt.ofInt 1 = AInt.ofInt ((1 : Nat) : Int) := rfl
-    rw [e1, ne_ofNat hsj (by decide)]
+    rw [e1, AInt.ne_ofInt_nat hsj (by decide)]
     by_cases h1 : src[j] = dst[dst.length - src.length + j] <;> by_cases h2 : src[j] = 1 <;>
       simp [h1, h2]
 
