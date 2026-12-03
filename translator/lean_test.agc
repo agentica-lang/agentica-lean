@@ -248,6 +248,19 @@ def test_ends_a_loop_body_after_a_let() -> Result[Void]
   Test.assert(text.include?("    let _ ← Agentica.List.at xs i\n    Pure.pure ()\n"), text)
 end
 
+def test_keeps_an_index_as_a_statement() -> Result[Void]
+  source = <<~AGC
+    def check(xs: List[Int]) -> Int
+      for i in 0...3
+        xs[i]
+      end
+      xs.size
+    end
+  AGC
+  text = try translate(source, ["check"])
+  Test.assert(text.include?("    let _ ← Agentica.List.at xs i\n    Pure.pure ()\n"), text)
+end
+
 def test_refuses_a_for_over_bytes() -> Result[Void]
   source = <<~AGC
     def total(data: Bytes) -> Int

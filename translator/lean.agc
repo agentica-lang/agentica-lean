@@ -378,8 +378,9 @@ def statement(functions: Map[String, Analysis.Body], gen: Gen, node: Analysis.No
     "call", "op", "neg", "index" ->
       parts = try value(functions, gen, node)
       return error(refuse(node, "a pure value as a statement")) if !parts.halts
+      return ok(emit(parts.gen, parts.text)) if node.type.name == "Void"
 
-      ok(emit(parts.gen, parts.text))
+      ok(emit(parts.gen, "let _ ← #{parts.text}"))
     _ -> error(refuse(node, "the statement #{node.kind}"))
   end
 end
