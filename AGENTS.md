@@ -12,7 +12,8 @@ lean-toolchain   the pinned Lean version
 lakefile.toml    the Lake project: the `Agentica` and `Check` libraries
 Agentica.lean    the library root; imports every module under Agentica/
 Agentica/        the checked Lean code: Prelude/ (the model of the VM),
-                 Std/ (the translations and their proofs)
+                 Std/, Samples/ and Ml/ (the translations; Std/ also
+                 their proofs)
   Prelude/RuntimeError.lean  RuntimeError (one constructor per VM code)
                  and M := Except RuntimeError
   Prelude/Int.lean  AInt (an Agentica Int: a structure of 64 bits)
@@ -52,8 +53,9 @@ Diff/Main.lean   `lake exe diffcases`: the cases of the differential test,
                  with the Lean results
 diff/run.agc     runs the same cases on agentica
 scripts/difftest.py  runs both and compares
-.github/         CI: elan, `lake build --wfail`, `scripts/check.sh`, then the
-                 differential test on the pinned agentica
+.github/         CI: elan, `lake build --wfail`, `scripts/check.sh`, the
+                 translator, `scripts/ml.sh`, then the differential test on
+                 the pinned agentica
 ```
 
 ## Commands
@@ -69,7 +71,9 @@ scripts/difftest.py  runs both and compares
   `agentica` on PATH, and skips without one (CI sets `REQUIRE_AGENTICA=1`).
   `--self-test` checks that planted broken inputs fail. A new prelude
   function needs its name in `FUNCTIONS` there, a `call_` function in
-  `diff/run.agc`, and cases in `Diff/Main.lean`.
+  `diff/run.agc`, and cases in `Diff/Main.lean`. A translated ml function
+  also needs its argument kinds in `SHAPE_ARGS` of `diff/run.agc` (and an
+  entry in `FEW_INPUTS` when it has fewer than 40 possible inputs).
 
 ## Rules
 

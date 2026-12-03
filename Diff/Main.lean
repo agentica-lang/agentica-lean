@@ -361,7 +361,7 @@ def cases : List Case := Id.run do
   for (s, ix) in ([([2, 3], [0]), ([2, 3], [0, 5]), ([3], []), ([big, big, big], [1, 0, 0]),
       ([2, 3], [-1, 0])] : List (List Int × List Int)) do
     out := out ++ [mk "offset" [showInts s, showInts ix] (showM (offset (ints s) (ints ix)))]
-  let qs : List (List Int) := [[1, 8, 4, 16], [2, 6, 3, 5], [1, 4, 2, 8], [3, 12, 2, 7], [1, 2], [],
+  let qs : List (List Int) := [[1, 8, 4, 16], [2, 6, 3, 5], [1, 4, 2, 8], [3, 12, 2, 7], [1, 2], [], [2, 6, 3],
     [1, 8, intMax, 2], [intMin, -1, 2, 3]]
   for q in qs do
     for kv in [1, 2, 4, 0, 3, -1] do
@@ -400,6 +400,43 @@ def cases : List Case := Id.run do
     for b in [[3], [2, 3], [4, 3], [4, 1, 3], [5, 6, 7], []] do
       out := out ++ [mk "broadcast_mismatch" [showInts a, showInts b]
           (showM (broadcast_mismatch (ints a) (ints b)))]
+  return out
+
+/-- Random cases from `seed`, `count` per function: small shapes with an
+index that is sometimes outside them, and small heads, groups and lists. -/
+def randomCases (seed : UInt64) (count : Nat) : List Case := Id.run do
+  let mut out : List Case := []
+  let mut s := seed
+  for _ in [0:count] do
+    let (rank, s1) := randomIn s 0 5
+    let mut shape : List Int := []
+    let mut index : List Int := []
+    let mut t := s1
+    for _ in [0:rank.toNat] do
+      let (d, t1) := randomIn t 1 5
+      let (k, t2) := randomIn t1 (-1) (d.toNat + 2)
+      shape := shape ++ [d]
+      index := index ++ [k]
+      t := t2
+    let (h, s2) := randomIn t (-1) 17
+    let (i, s3) := randomIn s2 0 8
+    let (g, s4) := randomIn s3 0 5
+    let (seq, s5) := randomIn s4 1 8
+    let (heads, s6) := randomIn s5 (-2) 34
+    let (kv, s7) := randomIn s6 (-1) 9
+    let (q, s8) := randomInts s7
+    let (to, s9) := randomInts s8
+    s := s9
+    out := out ++
+      [mk "offset" [showInts shape, showInts index] (showM (offset (ints shape) (ints index))),
+       mk "folded_index" [toString h, toString i, toString g, toString seq]
+         (showListM (folded_index (int h) (int i) (int g) (int seq))),
+       mk "gqa_group" [toString heads, toString kv] (showM (gqa_group (int heads) (int kv))),
+       mk "gqa_kv_head" [toString h, toString g] (showM (gqa_kv_head (int h) (int g))),
+       mk "gqa_folded_query" [showInts q, toString kv]
+         (showListM (gqa_folded_query (ints q) (int kv))),
+       mk "broadcast_mismatch" [showInts q, showInts to]
+         (showM (broadcast_mismatch (ints q) (ints to)))]
   return out
 
 end Shape
@@ -526,7 +563,7 @@ def randomCases (seed : UInt64) (perFunction : Nat) : List Case := Id.run do
   return out
 
 def main : IO Unit := do
-  let cases := fixedCases ++ Shape.cases ++ randomCases 20261109 40
+  let cases := fixedCases ++ Shape.cases ++ randomCases 20261109 40 ++ Shape.randomCases 20261203 40
   let mut id := 0
   for c in cases do
     IO.println s!"{id}\t{c.fn}\t{" ".intercalate c.args}\t{c.expected}"

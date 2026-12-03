@@ -51,6 +51,7 @@ FEW_INPUTS = {"gqa_batch_dims": 1, "matmul_lhs_contract": 1, "matmul_rhs_contrac
 HARNESS = {
     "main", "run_case", "arity", "takes_bytes", "parse_bytes", "result_text", "bytes_text", "error_text",
     "parse_ints", "run_list_case", "result_bytes_text", "run_ints_case", "ints_text",
+    "run_shape_case",
 }
 PROGRAM = "diff/run.agc"
 
@@ -79,9 +80,10 @@ def read_cases(text: str) -> list[tuple[int, str, str, str]]:
     if set(counts) != FUNCTIONS:
         raise HarnessError(f"functions differ: missing {sorted(FUNCTIONS - set(counts))}, "
                            f"unknown {sorted(set(counts) - FUNCTIONS)}")
-    few = sorted(fn for fn, n in counts.items() if n < FEW_INPUTS.get(fn, MIN_CASES))
+    few = sorted(f"{fn} ({n} < {FEW_INPUTS.get(fn, MIN_CASES)})" for fn, n in counts.items()
+                 if n < FEW_INPUTS.get(fn, MIN_CASES))
     if few:
-        raise HarnessError(f"fewer than {MIN_CASES} cases for {few}")
+        raise HarnessError(f"too few cases for {few}")
     return cases
 
 
@@ -220,6 +222,8 @@ def self_test(agentica: str, text: str) -> int:
          "functions differ"),
         ("an at case with a missing argument", planted_missing_argument("at"), "harness bad case"),
         ("a list_at case with a missing argument", planted_missing_argument("list_at"),
+         "harness bad case"),
+        ("an offset case with a missing argument", planted_missing_argument("offset"),
          "harness bad case"),
         ("a changed expected value", planted_changed_value(), None),
         ("a wrong error kind", planted_wrong_kind(), None),

@@ -161,7 +161,8 @@ all of it.
 ## Layout and the `--check` mode
 
 - `translator/`: the Agentica program. `main.agc` lists the jobs (a `std/`
-  module, the functions to translate, the Lean file); `lean.agc` writes Lean
+  module or a file of this repository or of `vendor/ml`, the functions to
+  translate, the Lean file); `lean.agc` writes Lean
   from `Analysis.bodies`; `lean_test.agc` is its tests (`agentica test
   translator`).
 - `Agentica/Std/Binary.lean`: generated from `std/binary`, with the integer

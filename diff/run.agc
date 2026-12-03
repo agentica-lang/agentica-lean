@@ -442,12 +442,7 @@ end
 # A case of ml's ShapeRules: each argument parsed by its kind, then the call.
 def run_shape_case(name: String, args: List[String]) -> String
   kinds = SHAPE_ARGS[name].split("").select { |c| c != "" }
-  # An empty argument field splits into one empty string.
-  given = args.size
-  if args.size == 1 and args[0] == ""
-    given = 0
-  end
-  return "harness bad case: #{name} with #{given} arguments" if given != kinds.size
+  return "harness bad case: #{name} with #{args.size} arguments" if args.size != kinds.size
   lists: List[List[Int]] = []
   ints: List[Int] = []
   flags: List[Bool] = []

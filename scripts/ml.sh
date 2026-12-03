@@ -5,8 +5,14 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 commit=$(cat ml-commit)
+if [[ ! $commit =~ ^[0-9a-f]{40}$ ]]; then
+  echo "ml-commit: not a full commit SHA" >&2
+  exit 1
+fi
 dir=vendor/ml
-if [ "$(git -C "$dir" rev-parse HEAD 2>/dev/null)" = "$commit" ]; then
+# Kept only when it is that commit with no local change.
+if [ "$(git -C "$dir" rev-parse HEAD 2>/dev/null)" = "$commit" ] &&
+  [ -z "$(git -C "$dir" status --porcelain)" ]; then
   exit 0
 fi
 rm -rf "$dir"
