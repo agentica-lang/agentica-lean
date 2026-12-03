@@ -265,7 +265,12 @@ def loopCases (a b : Int) : List Case :=
    { fn := "first_above", args := [toString a, toString b],
      expected := showResult (Samples.Loops.first_above x y) },
    { fn := "walk", args := [toString a, toString b],
-     expected := showResult (Samples.Loops.walk x y) }]
+     expected := showResult (Samples.Loops.walk x y) },
+   { fn := "count_inclusive", args := [toString a, toString b],
+     expected := showM (Samples.Loops.count_inclusive x y) },
+   { fn := "grow", args := [toString a, toString b], expected := showM (Samples.Loops.grow x y) },
+   { fn := "pairs_to", args := [toString a, toString b],
+     expected := showM (Samples.Loops.pairs_to x y) }]
 
 /-- The list loops of `samples/loops.agc` on the list `xs`, an index `i` and a
 value `v`. -/
@@ -278,7 +283,8 @@ def loopListCases (xs : List Int) (i v : Int) : List Case :=
    { fn := "unique_reversed", args := [a],
      expected := showListM (Samples.Loops.unique_reversed l) },
    { fn := "bump", args := [a, toString i],
-     expected := showListM (Samples.Loops.bump l (AInt.ofInt i)) }]
+     expected := showListM (Samples.Loops.bump l (AInt.ofInt i)) },
+   { fn := "twice", args := [a], expected := showListM (Samples.Loops.twice l) }]
 
 /-- The other readers of `std/binary`, as `translator/` writes them
 (`Agentica/Std/Binary.lean`), each with the text of its result. -/
@@ -363,6 +369,13 @@ def fixedCases : List Case := Id.run do
   out := out ++ [(intMax - 2, intMax), (intMin, intMin + 3)].map fun (a, b) =>
     { fn := "sum_range", args := [toString a, toString b],
       expected := showM (Samples.Loops.sum_range (AInt.ofInt a) (AInt.ofInt b)) }
+  -- An inclusive range that ends at the top or starts at the bottom of Int.
+  out := out ++ [(intMax - 2, intMax), (intMin, intMin + 2), (intMax, intMax)].map fun (a, b) =>
+    { fn := "count_inclusive", args := [toString a, toString b],
+      expected := showM (Samples.Loops.count_inclusive (AInt.ofInt a) (AInt.ofInt b)) }
+  -- A grow whose `n` overflows in the loop.
+  let growEnd := showM (Samples.Loops.grow (AInt.ofInt 3) (AInt.ofInt intMax))
+  out := out ++ [{ fn := "grow", args := ["3", toString intMax], expected := growEnd }]
   -- A walk that overflows on its last step.
   let walkEnd := showResult (Samples.Loops.walk (AInt.ofInt (intMax - 2)) (AInt.ofInt 2))
   out := out ++ [{ fn := "walk", args := [toString (intMax - 2), "2"], expected := walkEnd }]

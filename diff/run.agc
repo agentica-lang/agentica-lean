@@ -139,6 +139,14 @@ def call_first_above(a: Int, b: Int) -> String = result_text(Loops.first_above(a
 
 def call_walk(a: Int, b: Int) -> String = result_text(Loops.walk(a, b))
 
+def call_count_inclusive(a: Int, b: Int) -> String = "int #{Loops.count_inclusive(a, b)}"
+
+def call_grow(n: Int, k: Int) -> String = "int #{Loops.grow(n, k)}"
+
+def call_pairs_to(n: Int, bound: Int) -> String = "int #{Loops.pairs_to(n, bound)}"
+
+def call_twice(xs: List[Int]) -> String = "list #{ints_text(Loops.twice(xs))}"
+
 def call_prefix_sums(xs: List[Int]) -> String = "list #{ints_text(Loops.prefix_sums(xs))}"
 
 def call_index_of(xs: List[Int], v: Int) -> String = "int #{Loops.index_of(xs, v)}"
@@ -227,7 +235,7 @@ end
 # list for `list_plus`.
 def run_ints_case(name: String, args: List[String]) -> String
   count = 2
-  if ["list_size", "list_reverse", "prefix_sums", "unique_reversed"].include?(name)
+  if ["list_size", "list_reverse", "prefix_sums", "unique_reversed", "twice"].include?(name)
     count = 1
   elsif name == "list_set"
     count = 3
@@ -258,6 +266,7 @@ def run_ints_case(name: String, args: List[String]) -> String
     "index_of" -> call_index_of(xs, ints[0])
     "unique_reversed" -> call_unique_reversed(xs)
     "bump" -> call_bump(xs, ints[0])
+    "twice" -> call_twice(xs)
     _ -> "harness bad case: #{name}"
   end
 end
@@ -347,6 +356,7 @@ def arity(name: String) -> Int
     "lt", "le", "gt", "ge", "at", "read_u16_le", "read_u16_be", "read_u32_le", "read_u64_le", "read_i64_le",
     "read_i16_le", "read_i32_le", "read_u8", "read_i8", "read_u32_be", "read_u64_be", "read_i16_be", "read_i32_be",
     "read_i64_be", "uint64_bit_and", "uint64_shift_right", "sum_range", "count_even", "first_above", "walk",
+    "count_inclusive", "grow", "pairs_to",
   ]
 
   return 2 if two.any? do |x| x == name end
@@ -372,7 +382,7 @@ end
 # may halt.
 def run_case(name: String, args: List[String]) -> String
   return run_list_case(name, args) if name == "from_list" or name == "unwrap" or name == "plus"
-  list_loops = ["prefix_sums", "index_of", "unique_reversed", "bump"]
+  list_loops = ["prefix_sums", "index_of", "unique_reversed", "bump", "twice"]
   return run_ints_case(name, args) if name.start_with?("list_") or list_loops.include?(name)
   return "harness bad case: #{name} with #{args.size} arguments" if arity(name) < 0 or args.size != arity(name)
   ints: List[Int] = []
@@ -498,6 +508,12 @@ def run_case(name: String, args: List[String]) -> String
     return call_first_above(a, b)
   elsif name == "walk"
     return call_walk(a, b)
+  elsif name == "count_inclusive"
+    return call_count_inclusive(a, b)
+  elsif name == "grow"
+    return call_grow(a, b)
+  elsif name == "pairs_to"
+    return call_pairs_to(a, b)
   elsif name == "uint64_bit_and"
     return call_uint64_bit_and(a, b)
   elsif name == "uint64_shift_right"

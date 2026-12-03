@@ -35,6 +35,7 @@ FUNCTIONS = {
     "uint64_to_i", "uint64_bit_and", "uint64_shift_right", "list_size", "list_at", "list_append",
     "list_plus", "list_set", "list_reverse", "list_include", "sum_range", "count_even",
     "first_above", "walk", "prefix_sums", "index_of", "unique_reversed", "bump",
+    "count_inclusive", "grow", "twice", "pairs_to",
 }
 MIN_CASES = 40
 

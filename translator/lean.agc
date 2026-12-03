@@ -243,6 +243,11 @@ def function_text(functions: Map[String, Analysis.Body], body: Analysis.Body, na
     namespace: namespace,
     mutable: Set.new(rebound(body.body)),
   )
+  for p in body.params
+    if start.mutable.include?(p.name)
+      start = emit(start, "let mut #{ident(p.name)} := #{ident(p.name)}")
+    end
+  end
 
   gen = try block(functions, start, body.body, true)
   if !gen.terminal
@@ -629,6 +634,10 @@ def parts(functions: Map[String, Analysis.Body], gen: Gen, node: Analysis.Node, 
         return ok(Parts(gen: a.gen, text: text, atom: a.texts.empty?, halts: true, hoisted: a.hoisted))
       end
       return error(refuse(node, "the builtin #{node.target}")) if !BUILTINS.key?(node.target)
+      if node.target == "List.include?"
+        item = node.children[0].type.args[0].name
+        return error(refuse(node, "include? on a List[#{item}]")) if item != "Int"
+      end
 
       builtin_call(functions, gen, node, BUILTINS[node.target])
   end

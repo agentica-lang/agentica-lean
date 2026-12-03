@@ -41,12 +41,14 @@ The readers, the writers and their helpers (`window`, `load*`, `bytes*`,
   (`value.to_i`); `UInt64` has its own `shift_right`, `bit_and` and `to_i!`;
 - `Bytes`: `data.size` (an alias of `Bytes.length`), `data[i]` (it halts
   outside the bytes), `+` and `Bytes.from_list`;
-- `List[Int]`: list literals;
+- `List[Int]`: list literals, `xs[i]` (it halts outside the list), `size`,
+  `push`, `+`, `set`, `reverse` and `include?`;
 - `Result`: `ok`, `error` with a message and a kind, `unwrap!`, and `try` as
   a statement and as an expression;
 - a string interpolation of `String` and `Int`;
-- local bindings, `if`, `return`, and calls of private functions of the same
-  file.
+- local bindings and new values of locals and parameters, `if`, `return`,
+  `for` over a `List` or a literal range with `next` and `break`, and calls
+  of private functions of the same file.
 
 The float readers and writers need `Float.from_bits` and `Float.to_bits`:
 a later step.
@@ -149,7 +151,9 @@ all of it.
   difftest case keeps its ranges small. `next` is `continue`, `break` is
   `break`, and `return` in a loop is `return`. A local that gets a new value
   is a `let mut`, and the new value is `x := v` (or `x ← v` when it can halt).
-  `while` and a `for` over other types (`Bytes`, `Map`) are refused.
+  A parameter that gets a new value starts with `let mut p := p`. `while`, a
+  `for` over `Bytes` or a `Set`, and a `for` over a `Range` held in a
+  variable are refused.
 - **Not modelled.** The stack depth (`RUNTIME-STACK-OVERFLOW`), the step
   limit (`RUNTIME-STEP-LIMIT`, `--max-steps`) and memory. A theorem may give
   a value where the VM runs out of them.

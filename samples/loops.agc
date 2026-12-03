@@ -88,3 +88,46 @@ end
 def bump(xs: List[Int], i: Int) -> List[Int]
   xs.set(i, xs[i] + 1)
 end
+
+## How many values `a..b` has; the counter stops at `b`, even at the top of `Int`.
+def count_inclusive(a: Int, b: Int) -> Int
+  count = 0
+  for _ in a..b
+    count = count + 1
+  end
+
+  count
+end
+
+## `n` steps of `0...n`: `n` grows by `k` in the loop, which does not move its end.
+def grow(n: Int, k: Int) -> Int
+  steps = 0
+  for _ in 0...n
+    n = n + k
+    steps = steps + 1
+  end
+
+  steps
+end
+
+## `xs` then its items again: a new `xs` in the loop does not change what it walks.
+def twice(xs: List[Int]) -> List[Int]
+  for x in xs
+    xs = xs.push(x)
+  end
+
+  xs
+end
+
+## The pairs `i`, `j` of `0...n` with `j` up to the first that makes `i + j` above `bound`.
+def pairs_to(n: Int, bound: Int) -> Int
+  count = 0
+  for i in 0...n
+    for j in 0...n
+      count = count + 1
+      break if i + j > bound
+    end
+  end
+
+  count
+end

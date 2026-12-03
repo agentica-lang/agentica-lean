@@ -92,4 +92,34 @@ def bump (xs : List AInt) (i : AInt) : M (List AInt) := do
   let t2 ← Agentica.AInt.add t1 (Agentica.AInt.ofInt 1)
   Agentica.List.set xs i t2
 
+def count_inclusive (a b : AInt) : M AInt := do
+  let mut count := (Agentica.AInt.ofInt 0)
+  for _ in Agentica.Range.inclusive a b do
+    count ← Agentica.AInt.add count (Agentica.AInt.ofInt 1)
+  return count
+
+def grow (n k : AInt) : M AInt := do
+  let mut n := n
+  let mut steps := (Agentica.AInt.ofInt 0)
+  for _ in Agentica.Range.exclusive (Agentica.AInt.ofInt 0) n do
+    n ← Agentica.AInt.add n k
+    steps ← Agentica.AInt.add steps (Agentica.AInt.ofInt 1)
+  return steps
+
+def twice (xs : List AInt) : M (List AInt) := do
+  let mut xs := xs
+  for x in xs do
+    xs := Agentica.List.append xs x
+  return xs
+
+def pairs_to (n bound : AInt) : M AInt := do
+  let mut count := (Agentica.AInt.ofInt 0)
+  for i in Agentica.Range.exclusive (Agentica.AInt.ofInt 0) n do
+    for j in Agentica.Range.exclusive (Agentica.AInt.ofInt 0) n do
+      count ← Agentica.AInt.add count (Agentica.AInt.ofInt 1)
+      let t1 ← Agentica.AInt.add i j
+      if Agentica.AInt.gt t1 bound then
+        break
+  return count
+
 end Agentica.Samples.Loops

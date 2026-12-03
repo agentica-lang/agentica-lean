@@ -151,6 +151,49 @@ def test_gives_a_new_value_from_try_in_a_loop() -> Result[Void]
   )
 end
 
+def test_gives_a_parameter_a_new_value() -> Result[Void]
+  source = <<~AGC
+    def bump(n: Int) -> Int
+      n = n + 1
+      n
+    end
+  AGC
+  text = try translate(source, ["bump"])
+  Test.assert(
+    text.include?(
+      <<~LEAN,
+    def bump (n : AInt) : M AInt := do
+      let mut n := n
+      n ← Agentica.AInt.add n (Agentica.AInt.ofInt 1)
+      return n
+  LEAN
+    ),
+    text,
+  )
+end
+
+def test_refuses_include_on_a_list_of_strings() -> Result[Void]
+  source = <<~AGC
+    def has(xs: List[String]) -> Bool
+      xs.include?("a")
+    end
+  AGC
+  refused(source, ["has"], "include? on a List[String]")
+end
+
+def test_refuses_a_for_over_a_set() -> Result[Void]
+  source = <<~AGC
+    def count(items: Set[Int]) -> Int
+      n = 0
+      for _ in items
+        n = n + 1
+      end
+      n
+    end
+  AGC
+  refused(source, ["count"], "Set")
+end
+
 def test_refuses_a_for_over_bytes() -> Result[Void]
   source = <<~AGC
     def total(data: Bytes) -> Int
