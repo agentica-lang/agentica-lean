@@ -60,8 +60,10 @@ def test_writes_sized_types_and_their_literals() -> Result[Void]
     def low(value: UInt64) -> Int = value.shift_right(8).bit_and(255).to_i!
 
     def narrow(n: Int) -> UInt16 = n.wrap_uint16
+
+    def widen(n: Int8) -> Int = n.to_i
   AGC
-  text = try translate(source, ["low", "narrow"])
+  text = try translate(source, ["low", "narrow", "widen"])
   Test.assert(
     text.include?(
       <<~LEAN,
@@ -72,6 +74,9 @@ def test_writes_sized_types_and_their_literals() -> Result[Void]
 
     def narrow (n : AInt) : M AUInt16 := do
       return Agentica.AInt.wrap_uint16 n
+
+    def widen (n : AInt8) : M AInt := do
+      return Agentica.AInt8.to_i n
   LEAN
     ),
     text,

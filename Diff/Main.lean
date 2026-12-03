@@ -186,7 +186,7 @@ def writerCases (a : Int) : List Case :=
 /-- The builtins of the sized types (`Agentica/Prelude/Sized.lean`): the wraps,
 `to_i` of each narrow type after its wrap, and the `UInt64` ones on the wrap
 of an `Int`. -/
-def sizedCases (a b n : Int) : List Case :=
+def sizedCases (a : Int) : List Case :=
   let x := AInt.ofInt a
   let u := AInt.wrap_uint64 x
   let one := fun (fn : String) (v : String) => ({ fn, args := [toString a], expected := v } : Case)
@@ -203,8 +203,12 @@ def sizedCases (a b n : Int) : List Case :=
    one "int8_to_i" s!"int {showInt (AInt.wrap_int8 x).to_i}",
    one "int16_to_i" s!"int {showInt (AInt.wrap_int16 x).to_i}",
    one "int32_to_i" s!"int {showInt (AInt.wrap_int32 x).to_i}",
-   one "uint64_to_i" (showM (AUInt64.to_i! u)),
-   { fn := "uint64_bit_and", args := [toString a, toString b],
+   one "uint64_to_i" (showM (AUInt64.to_i! u))]
+
+/-- The two `UInt64` builtins with a second argument. -/
+def uint64Cases (a b n : Int) : List Case :=
+  let u := AInt.wrap_uint64 (AInt.ofInt a)
+  [{ fn := "uint64_bit_and", args := [toString a, toString b],
      expected := s!"int {showU (AUInt64.bit_and u (AInt.wrap_uint64 (AInt.ofInt b)))}" },
    { fn := "uint64_shift_right", args := [toString a, toString n],
      expected := showMWith showU (AUInt64.shift_right u (AInt.ofInt n)) }]
@@ -266,10 +270,12 @@ def fixedCases : List Case := Id.run do
       for (fn, f) in compares do
         out := out ++ [compareCase fn f a b]
     out := out ++ unaryCases a
-    out := out ++ sizedCases a (edges.getD 4 0) 8
+    out := out ++ sizedCases a
+    for b in edges do
+      out := out ++ uint64Cases a b 8
   for a in shifted do
     for n in counts do
-      out := out ++ (sizedCases a a n).drop 15
+      out := out ++ uint64Cases a a n
     for n in counts do
       for (fn, f) in binaryInt.drop 2 do
         out := out ++ [intCases fn f a n]
@@ -296,7 +302,7 @@ def fixedCases : List Case := Id.run do
   for a in [0, -1, 127, 128, -128, -129, 255, 256, 32767, 32768, -32768, -32769, 65535, 65536,
       2147483647, 2147483648, -2147483648, -2147483649, 4294967295, 4294967296, intMax, intMin,
       258, -258, 16909060, 72623859790382856] do
-    out := out ++ writerCases a
+    out := out ++ writerCases a ++ sizedCases a
   for b in [[], [1], [1, 2, 255], List.replicate 300 7] do
     out := out ++ [frameCase b]
   for a in [[], [1], [1, 2, 255]] do
@@ -324,7 +330,7 @@ def randomCases (seed : UInt64) (perFunction : Nat) : List Case := Id.run do
       out := out ++ [pureCases fn f a b]
     for (fn, f) in compares do
       out := out ++ [compareCase fn f a b]
-    out := out ++ unaryCases a ++ bytesCases bytes i ++ sizedCases a b n
+    out := out ++ unaryCases a ++ bytesCases bytes i ++ sizedCases a ++ uint64Cases a b n
   return out
 
 def main : IO Unit := do

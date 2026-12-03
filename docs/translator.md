@@ -98,8 +98,9 @@ all of it.
 
 - **Types.** `Int` is `AInt` (a structure around `BitVec 64`, with no
   operators), the sized types are `AUInt8` ... `AUInt64` and `AInt8` ...
-  `AInt32` (their bits, read as unsigned or signed), `Bool` is `Bool`, `String` is `String`, `Bytes` is a structure
-  around `Array UInt8` with a size below `2^63`, `Void` is `Unit`,
+  `AInt32` (their bits, read as unsigned or signed), `Bool` is `Bool`,
+  `String` is `String`, `Bytes` is a structure around `Array UInt8` with a
+  size below `2^63`, `Void` is `Unit`,
   `Optional[T]` is `Option`, and `Result[T]` is the prelude's `Result`: `ok`,
   or `error` with an `Error` (its kind and message). Structs and enums
   (step 2) become structures and inductives.
