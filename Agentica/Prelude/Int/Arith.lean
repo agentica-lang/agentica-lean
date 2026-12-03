@@ -57,6 +57,17 @@ theorem sub_overflow (a b : AInt)
     simp only [BitVec.ssubOverflow, Bool.or_eq_true, decide_eq_true_eq]; omega
   simp only [AInt.sub, ho, ↓reduceIte]
 
+/-- On `Int`s that are not negative, with a sum below `2^63`, `+` is the sum
+of naturals. -/
+theorem add_ofNat {m n : Nat} (h : m + n < 2 ^ 63) :
+    AInt.add (ofInt m) (ofInt n) = pure (ofInt (m + n : Nat)) := by
+  have em := ofInt_toInt (n := m) (by omega)
+  have en := ofInt_toInt (n := n) (by omega)
+  obtain ⟨c, hc, hv⟩ := add_ok (ofInt m) (ofInt n) (by rw [em, en]; omega)
+    (by rw [em, en]; exact_mod_cast h)
+  rw [hc, ext_toInt (a := c) (b := ofInt (m + n : Nat))
+    (by rw [hv, em, en, ofInt_toInt h]; push_cast; rfl)]
+
 /-! Edge cases, checked by the kernel (`rfl`). -/
 
 example : AInt.add (ofInt 9223372036854775807) (ofInt 1) = .error .integerOverflow := rfl
