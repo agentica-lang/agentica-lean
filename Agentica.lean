@@ -7,6 +7,9 @@ import Agentica.Prelude.Int
 import Agentica.Prelude.Int.Arith
 import Agentica.Prelude.Int.Bits
 import Agentica.Prelude.Int.Compare
+import Agentica.Prelude.Int.Div
+import Agentica.Prelude.Int.Mod
+import Agentica.Prelude.Int.Mul
 import Agentica.Prelude.Int.Neg
 import Agentica.Prelude.Int.ShiftLeft
 import Agentica.Prelude.Int.ShiftRight

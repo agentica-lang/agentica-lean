@@ -17,8 +17,11 @@ diagnostic code. -/
 inductive RuntimeError where
   /-- A count outside its allowed range, for example a negative shift. -/
   | invalidCount
-  /-- Signed overflow of `+`, `-` or `*` (`vm/interp.c`, `agc_op_add_i`). -/
+  /-- Signed overflow of `+`, `-`, `*`, `MIN / -1` or unary `-` (`vm/interp.c`,
+  `agc_op_add_i`, `agc_op_mul_i`, `agc_op_div_i`, `agc_op_neg_i`). -/
   | integerOverflow
+  /-- `x / 0` or `x % 0` on `Int` (`vm/interp.c`, `agc_op_div_i`, `agc_op_mod_i`). -/
+  | divisionByZero
   /-- An index outside a collection, for example `b[i]` outside the bytes. -/
   | indexOutOfRange
   /-- `r.unwrap!` on an error (`vm/builtins.c`, `builtin_result_unwrap`). -/
@@ -29,6 +32,7 @@ inductive RuntimeError where
 def RuntimeError.code : RuntimeError → String
   | .invalidCount => "RUNTIME-INVALID-COUNT"
   | .integerOverflow => "RUNTIME-INTEGER-OVERFLOW"
+  | .divisionByZero => "RUNTIME-DIVISION-BY-ZERO"
   | .indexOutOfRange => "RUNTIME-INDEX-OUT-OF-RANGE"
   | .unwrapError => "RUNTIME-UNWRAP-ERROR"
 
