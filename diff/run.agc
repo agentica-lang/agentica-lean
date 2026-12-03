@@ -327,10 +327,10 @@ def arity(name: String) -> Int
   sized = name.start_with?("wrap_") or name.end_with?("_to_i")
   return 1 if one or sized or name.start_with?("write_")
   two = [
-    "add", "sub", "mul", "div", "mod", "bit_and", "bit_or", "bit_xor", "shift_left", "shift_right", "shift_right_unsigned", "eq", "ne",
-    "lt", "le", "gt", "ge", "at", "read_u16_le", "read_u16_be", "read_u32_le", "read_u64_le", "read_i64_le",
-    "read_i16_le", "read_i32_le", "read_u8", "read_i8", "read_u32_be", "read_u64_be", "read_i16_be", "read_i32_be",
-    "read_i64_be", "uint64_bit_and", "uint64_shift_right",
+    "add", "sub", "mul", "div", "mod", "bit_and", "bit_or", "bit_xor", "shift_left", "shift_right",
+    "shift_right_unsigned", "eq", "ne", "lt", "le", "gt", "ge", "at", "read_u16_le", "read_u16_be", "read_u32_le",
+    "read_u64_le", "read_i64_le", "read_i16_le", "read_i32_le", "read_u8", "read_i8", "read_u32_be", "read_u64_be",
+    "read_i16_be", "read_i32_be", "read_i64_be", "uint64_bit_and", "uint64_shift_right",
   ]
 
   return 2 if two.any? do |x| x == name end
