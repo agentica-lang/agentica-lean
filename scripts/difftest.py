@@ -39,7 +39,7 @@ FUNCTIONS = {
     "gqa_group", "gqa_kv_head", "gqa_folded_query", "gqa_scores_shape", "gqa_full_scores",
     "gqa_context_shape", "gqa_batch_dims", "folded_index", "offset", "matmul_rhs_contract",
     "matmul_lhs_contract", "matmul_shape", "batch_matmul_batch", "batch_matmul_contract",
-    "broadcast_dims", "broadcast_mismatch",
+    "broadcast_dims", "broadcast_mismatch", "dot",
 }
 MIN_CASES = 40
 # Functions with fewer possible inputs than MIN_CASES: every input is a case.
@@ -51,7 +51,7 @@ FEW_INPUTS = {"gqa_batch_dims": 1, "matmul_lhs_contract": 1, "matmul_rhs_contrac
 HARNESS = {
     "main", "run_case", "arity", "takes_bytes", "parse_bytes", "result_text", "bytes_text", "error_text",
     "parse_ints", "run_list_case", "result_bytes_text", "run_ints_case", "ints_text",
-    "run_shape_case",
+    "run_shape_case", "dot_values",
 }
 PROGRAM = "diff/run.agc"
 

@@ -12,14 +12,16 @@
 # one of them (scripts/difftest.py checks).
 import Binary from "std/binary"
 import Loops from "../samples/loops"
+import Reference from "../vendor/ml/tensor/src/reference"
 import ShapeRules from "../vendor/ml/tensor/src/shape_rules"
+import Types from "../vendor/ml/tensor/src/types"
 
 # The argument kinds of each function of ml's ShapeRules: `l` a list of Ints, `i` an Int, `b` a Bool.
 SHAPE_ARGS = {
   "gqa_group": "ii", "gqa_kv_head": "ii", "gqa_folded_query": "li", "gqa_scores_shape": "lii", "gqa_full_scores": "li",
   "gqa_context_shape": "lii", "gqa_batch_dims": "", "folded_index": "iiii", "offset": "ll", "matmul_rhs_contract": "b",
   "matmul_lhs_contract": "", "matmul_shape": "lli", "batch_matmul_batch": "i", "batch_matmul_contract": "i",
-  "broadcast_dims": "ii", "broadcast_mismatch": "ll",
+  "broadcast_dims": "ii", "broadcast_mismatch": "ll", "dot": "lllli",
 }
 
 def call_add(a: Int, b: Int) -> String = "int #{a + b}"
@@ -439,6 +441,32 @@ def call_broadcast_mismatch(from: List[Int], to: List[Int]) -> String
   "int #{ShapeRules.broadcast_mismatch(from, to)}"
 end
 
+# The hand model `dot` of Agentica/Model/Matmul.lean against ml's `Reference.matmul`, on Ints that floats hold
+# exactly: on axis 1 the weight is transposed first. The result is the shape, then the values.
+def call_dot(x_shape: List[Int], xs: List[Int], w_shape: List[Int], ws: List[Int], axis: Int) -> String
+  case dot_values(x_shape, xs, w_shape, ws, axis)
+    ok(items) -> "list #{ints_text(items)}"
+    error(e) -> "harness Reference: #{e.message}"
+  end
+end
+
+def dot_values(x_shape: List[Int], xs: List[Int], w_shape: List[Int], ws: List[Int], axis: Int) -> Result[List[Int]]
+  x = Reference.make(x_shape, Types.Dtype.F64, xs.map { |v| v.to_f })
+  w = Reference.make(w_shape, Types.Dtype.F64, ws.map { |v| v.to_f })
+  if axis == 1
+    w = try Reference.transpose(w)
+  end
+
+  t = try Reference.matmul(x, w)
+  items = t.shape
+  for v in try Reference.data_of(t)
+    return error("inexact #{v}") if v != v.round.to_f
+    items = items.push(v.round)
+  end
+
+  ok(items)
+end
+
 # A case of ml's ShapeRules: each argument parsed by its kind, then the call.
 def run_shape_case(name: String, args: List[String]) -> String
   kinds = SHAPE_ARGS[name].split("").select { |c| c != "" }
@@ -476,6 +504,7 @@ def run_shape_case(name: String, args: List[String]) -> String
     "batch_matmul_batch" -> call_batch_matmul_batch(ints[0])
     "batch_matmul_contract" -> call_batch_matmul_contract(ints[0])
     "broadcast_dims" -> call_broadcast_dims(ints[0], ints[1])
+    "dot" -> call_dot(lists[0], lists[1], lists[2], lists[3], ints[0])
     _ -> call_broadcast_mismatch(lists[0], lists[1])
   end
 end

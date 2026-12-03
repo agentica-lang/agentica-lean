@@ -334,6 +334,26 @@ def int (n : Int) : AInt := AInt.ofInt n
 def mk (fn : String) (args : List String) (expected : String) : Case :=
   { fn := fn, args := args, expected := expected }
 
+/-- The matrix `[r, c]` of `shape` with the row-major `values`. -/
+def mat (shape values : List Int) : Model.Mat Int :=
+  let c := (shape.getD 1 0).toNat
+  ⟨(shape.getD 0 0).toNat, c, fun i j => values.getD (i * c + j) 0⟩
+
+/-- `Model.dot` of `x : [m, k]` by `w` on `axis` (`[k, n]` on axis 0, `[n, k]`
+on axis 1), with the values `xv` and `wv`. Its result is the shape, then the
+values in row-major order. On agentica it is ml's `Reference.matmul`, which
+computes in floats: small Ints are exact there. -/
+def dotCase (m k n axis : Nat) (xv wv : List Int) : Case :=
+  let ws : List Int := if axis = 0 then [k, n] else [n, k]
+  let d := Model.dot (mat [m, k] xv) (mat ws wv) axis
+  let vals := (List.range d.rows).flatMap fun i => (List.range d.cols).map (d.get i)
+  mk "dot" [showInts [m, k], showInts xv, showInts ws, showInts wv, toString axis]
+    s!"list {showInts ([(d.rows : Int), d.cols] ++ vals)}"
+
+/-- The values `1, 2, ...` with every third negative, `count` of them. -/
+def counting (count : Nat) (start : Int) : List Int :=
+  (List.range count).map fun (i : Nat) => if i % 3 == 2 then -(start + i) else start + i
+
 /-- The functions of ml's `ShapeRules` (`Agentica/Ml/Tensor/ShapeRules.lean`).
 The ranks and the ranges stay small: the Lean model lists every value of a
 range. -/
@@ -400,6 +420,9 @@ def cases : List Case := Id.run do
     for b in [[3], [2, 3], [4, 3], [4, 1, 3], [5, 6, 7], []] do
       out := out ++ [mk "broadcast_mismatch" [showInts a, showInts b]
           (showM (broadcast_mismatch (ints a) (ints b)))]
+  for (m, k, n) in [(2, 3, 2), (1, 1, 1), (3, 2, 4), (0, 2, 3), (2, 0, 3), (3, 2, 0)] do
+    for axis in [0, 1] do
+      out := out ++ [dotCase m k n axis (counting (m * k) 1) (counting (k * n) 7)]
   return out
 
 /-- Random cases from `seed`, `count` per function: small shapes with an
@@ -426,7 +449,22 @@ def randomCases (seed : UInt64) (count : Nat) : List Case := Id.run do
     let (kv, s7) := randomIn s6 (-1) 9
     let (q, s8) := randomInts s7
     let (to, s9) := randomInts s8
-    s := s9
+    let (m, s10) := randomIn s9 0 5
+    let (k, s11) := randomIn s10 0 5
+    let (n, s12) := randomIn s11 0 5
+    let (axis, s13) := randomIn s12 0 2
+    let mut xv : List Int := []
+    let mut wv : List Int := []
+    t := s13
+    for _ in [0:(m * k).toNat] do
+      let (v, t1) := randomIn t (-9) 19
+      xv := xv ++ [v]
+      t := t1
+    for _ in [0:(k * n).toNat] do
+      let (v, t1) := randomIn t (-9) 19
+      wv := wv ++ [v]
+      t := t1
+    s := t
     out := out ++
       [mk "offset" [showInts shape, showInts index] (showM (offset (ints shape) (ints index))),
        mk "folded_index" [toString h, toString i, toString g, toString seq]
@@ -436,7 +474,8 @@ def randomCases (seed : UInt64) (count : Nat) : List Case := Id.run do
        mk "gqa_folded_query" [showInts q, toString kv]
          (showListM (gqa_folded_query (ints q) (int kv))),
        mk "broadcast_mismatch" [showInts q, showInts to]
-         (showM (broadcast_mismatch (ints q) (ints to)))]
+         (showM (broadcast_mismatch (ints q) (ints to))),
+       dotCase m.toNat k.toNat n.toNat axis.toNat xv wv]
   return out
 
 end Shape
