@@ -55,6 +55,9 @@ samples/         small .agc programs that the translator and the
                  difftest use (loops.agc)
 translator/      the translator, in Agentica, on Analysis.bodies:
                  main.agc (the jobs, --check), lean.agc, lean_test.agc
+docs/            the Hugo site: hugo.toml, content/ (four short pages),
+                 themes/docs-theme (a submodule); pages.yml builds it on a
+                 PR that changes docs/ and deploys main
 docs/translator.md  the design of the translator
 Check/Axioms.lean  fails the build when an Agentica declaration uses an axiom
                  other than propext, Classical.choice and Quot.sound
@@ -66,7 +69,8 @@ diff/run.agc     runs the same cases on agentica
 scripts/difftest.py  runs both and compares
 .github/         CI: elan, `lake build --wfail`, `scripts/check.sh`, the
                  translator, `scripts/ml.sh`, then the differential test on
-                 the pinned agentica
+                 the pinned agentica; ci.yml skips a change of only docs/
+                 or Markdown
 ```
 
 ## Commands
@@ -85,6 +89,8 @@ scripts/difftest.py  runs both and compares
   `diff/run.agc`, and cases in `Diff/Main.lean`. A translated ml function
   also needs its argument kinds in `SHAPE_ARGS` of `diff/run.agc` (and an
   entry in `FEW_INPUTS` when it has fewer than 40 possible inputs).
+- The site: `hugo --source docs --panicOnWarning` (after the theme submodule
+  and the highlighter's `npm ci`, see `pages.yml`); a warning fails it.
 
 ## Rules
 

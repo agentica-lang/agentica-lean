@@ -1,0 +1,25 @@
+# The site of agentica-lean. The look, the layouts, the outputs (llms.txt and llms-full.txt too) and the highlighter come
+# from the docs theme (themes/docs-theme, a submodule); `_merge = "deep"` takes its [outputs], [markup] and [minify].
+_merge = "deep"
+baseURL = "https://www.agentica-lang.com/agentica-lean/"
+locale = "en"
+title = "agentica-lean"
+theme = "docs-theme"
+disableKinds = ["taxonomy", "term", "rss"]
+# The sitemap dates each page by its last commit (pages.yml checks out the whole history).
+enableGitInfo = true
+
+[module.hugoVersion]
+  extended = true
+  min = "0.167.0"
+
+[params]
+  description = "agentica-lean translates pure Agentica functions to Lean 4 and proves things about them. The Lean kernel checks every proof."
+  tagline = "pure Agentica functions, proved in Lean 4"
+  repo = "https://github.com/agentica-lang/agentica-lean"
+  # The repo is public, so the page source links and the links to its files go to GitHub.
+  repoPublic = true
+
+# Plain quotes and dashes, as written in the Markdown.
+[markup.goldmark.extensions]
+  typographer = false
