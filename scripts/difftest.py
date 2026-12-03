@@ -32,7 +32,7 @@ FUNCTIONS = {
     "write_u32_le", "write_i32_be", "write_i32_le", "write_u64_be", "write_u64_le", "write_i64_be", "write_i64_le",
     "frame", "wrap_uint8", "wrap_uint16", "wrap_uint32", "wrap_uint64", "wrap_int8", "wrap_int16",
     "wrap_int32", "uint8_to_i", "uint16_to_i", "uint32_to_i", "int8_to_i", "int16_to_i", "int32_to_i",
-    "uint64_to_i", "uint64_bit_and", "uint64_shift_right",
+    "uint64_to_i", "uint64_bit_and", "uint64_shift_right", "mul", "div", "mod",
 }
 MIN_CASES = 40
 

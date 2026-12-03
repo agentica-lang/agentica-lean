@@ -48,4 +48,13 @@ theorem AInt.ofInt_toInt {n : Nat} (h : n < 2 ^ 63) : (AInt.ofInt n).bits.toInt 
   simp only [AInt.ofInt, BitVec.ofInt_natCast]
   exact toInt_ofNat_of_lt h
 
+/-- A literal inside the 64-bit range has its value. -/
+theorem AInt.ofInt_toInt_of_range {n : Int} (h : -2 ^ 63 ≤ n) (h' : n < 2 ^ 63) :
+    (AInt.ofInt n).bits.toInt = n :=
+  BitVec.toInt_ofInt_eq_self (w := 64) (by decide) h h'
+
+/-- Two `Int`s with the same signed value are equal. -/
+theorem AInt.ext_toInt {a b : AInt} (h : a.bits.toInt = b.bits.toInt) : a = b := by
+  cases a; cases b; simp only [AInt.mk.injEq]; exact BitVec.toInt_inj.mp h
+
 end Agentica

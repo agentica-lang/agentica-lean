@@ -16,6 +16,12 @@ def call_add(a: Int, b: Int) -> String = "int #{a + b}"
 
 def call_sub(a: Int, b: Int) -> String = "int #{a - b}"
 
+def call_mul(a: Int, b: Int) -> String = "int #{a * b}"
+
+def call_div(a: Int, b: Int) -> String = "int #{a / b}"
+
+def call_mod(a: Int, b: Int) -> String = "int #{a % b}"
+
 def call_bit_and(a: Int, b: Int) -> String = "int #{a.bit_and(b)}"
 
 def call_bit_or(a: Int, b: Int) -> String = "int #{a.bit_or(b)}"
@@ -267,7 +273,7 @@ def arity(name: String) -> Int
   sized = name.start_with?("wrap_") or name.end_with?("_to_i")
   return 1 if one or sized or name.start_with?("write_")
   two = [
-    "add", "sub", "bit_and", "bit_or", "bit_xor", "shift_left", "shift_right", "shift_right_unsigned", "eq", "ne",
+    "add", "sub", "mul", "div", "mod", "bit_and", "bit_or", "bit_xor", "shift_left", "shift_right", "shift_right_unsigned", "eq", "ne",
     "lt", "le", "gt", "ge", "at", "read_u16_le", "read_u16_be", "read_u32_le", "read_u64_le", "read_i64_le",
     "read_i16_le", "read_i32_le", "read_u8", "read_i8", "read_u32_be", "read_u64_be", "read_i16_be", "read_i32_be",
     "read_i64_be", "uint64_bit_and", "uint64_shift_right",
@@ -420,6 +426,12 @@ def run_case(name: String, args: List[String]) -> String
     return call_add(a, b)
   elsif name == "sub"
     return call_sub(a, b)
+  elsif name == "mul"
+    return call_mul(a, b)
+  elsif name == "div"
+    return call_div(a, b)
+  elsif name == "mod"
+    return call_mod(a, b)
   elsif name == "bit_and"
     return call_bit_and(a, b)
   elsif name == "bit_or"

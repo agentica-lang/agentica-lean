@@ -131,6 +131,10 @@ def binaryInt : List (String × (AInt → AInt → M AInt)) :=
   [("add", AInt.add), ("sub", AInt.sub), ("shift_left", AInt.shift_left),
    ("shift_right", AInt.shift_right), ("shift_right_unsigned", AInt.shift_right_unsigned)]
 
+/-- `*`, `/` and `%`: the edges of each are in `edges` (0, -1, `MIN`, `MAX`). -/
+def mulDiv : List (String × (AInt → AInt → M AInt)) :=
+  [("mul", AInt.mul), ("div", AInt.div), ("mod", AInt.mod)]
+
 def binaryPure : List (String × (AInt → AInt → AInt)) :=
   [("bit_and", AInt.bit_and), ("bit_or", AInt.bit_or), ("bit_xor", AInt.bit_xor)]
 
@@ -263,7 +267,7 @@ def fixedCases : List Case := Id.run do
   let mut out : List Case := []
   for a in edges do
     for b in edges do
-      for (fn, f) in [("add", AInt.add), ("sub", AInt.sub)] do
+      for (fn, f) in [("add", AInt.add), ("sub", AInt.sub)] ++ mulDiv do
         out := out ++ [intCases fn f a b]
       for (fn, f) in binaryPure do
         out := out ++ [pureCases fn f a b]
@@ -326,6 +330,9 @@ def randomCases (seed : UInt64) (perFunction : Nat) : List Case := Id.run do
     out := out ++ listCases xs ++ [plusCase bytes more, frameCase more] ++ writerCases a
     for (fn, f) in binaryInt do
       out := out ++ [intCases fn f a (if fn.startsWith "shift" then n else b)]
+    -- A small divisor as often as a large one, so `/` and `%` see both.
+    for (fn, f) in mulDiv do
+      out := out ++ [intCases fn f a b, intCases fn f a n]
     for (fn, f) in binaryPure do
       out := out ++ [pureCases fn f a b]
     for (fn, f) in compares do
