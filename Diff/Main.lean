@@ -12,7 +12,8 @@ case on agentica, and `scripts/difftest.py` compares. An argument is an `Int`
 in decimal, or a `Bytes` as a comma list (`-` for no bytes). The expected
 result is one of:
 
-- `int N`, `bool B`, `text S`: a value that cannot halt;
+- `int N`, `bool B`, `text S`, `list ITEMS`: a value that cannot halt (a
+  `List[Int]` as a comma list, `-` for none);
 - `halt CODE`: a runtime error, by its diagnostic code (never its message);
 - `ok N`, `error KIND MESSAGE`: a `Result`. The kind and the message of its
   `Error` are values the function documents, so both are compared (a kind is
@@ -69,6 +70,30 @@ def showUnwrap (r : M Bytes) : String :=
   match r with
   | .ok b => s!"bytes {showBytes b.data.toList}"
   | .error e => s!"halt {e.code}"
+
+def showList (xs : List AInt) : String := s!"list {showInts (xs.map (·.bits.toInt))}"
+
+def showListM (r : M (List AInt)) : String :=
+  match r with
+  | .ok xs => showList xs
+  | .error e => s!"halt {e.code}"
+
+/-- The builtins of `List[Int]` (`Agentica/Prelude/List/`) on the list `xs`,
+an index `i`, a value `v` and a second list `ys`. -/
+def listIntCases (xs : List Int) (i v : Int) (ys : List Int) : List Case :=
+  let l := xs.map AInt.ofInt
+  let a := showInts xs
+  [{ fn := "list_size", args := [a], expected := s!"int {showInt (Agentica.List.size l)}" },
+   { fn := "list_at", args := [a, toString i], expected := showM (Agentica.List.at l (AInt.ofInt i)) },
+   { fn := "list_append", args := [a, toString v],
+     expected := showList (Agentica.List.append l (AInt.ofInt v)) },
+   { fn := "list_plus", args := [a, showInts ys],
+     expected := showList (Agentica.List.plus l (ys.map AInt.ofInt)) },
+   { fn := "list_set", args := [a, toString i, toString v],
+     expected := showListM (Agentica.List.set l (AInt.ofInt i) (AInt.ofInt v)) },
+   { fn := "list_reverse", args := [a], expected := showList (Agentica.List.reverse l) },
+   { fn := "list_include", args := [a, toString v],
+     expected := s!"bool {List.include? l (AInt.ofInt v)}" }]
 
 def toBytes (b : List UInt8) : Bytes :=
   if h : b.toArray.size < 2 ^ 63 then ⟨b.toArray, h⟩ else ⟨#[], by decide⟩
@@ -312,6 +337,15 @@ def fixedCases : List Case := Id.run do
   for a in [[], [1], [1, 2, 255]] do
     for b in [[], [0], [128, 255]] do
       out := out ++ [plusCase a b]
+  -- Lists of Ints: indices around both ends and the extremes; values inside,
+  -- outside and at the edges.
+  let lists : List (List Int) :=
+    [[], [0], [1, 2, -3], [intMax, intMin, 0, -1], [5, 5, 5], (List.range 40).map Int.ofNat]
+  for xs in lists do
+    for (i, v) in ([(-1, 0), (0, -3), (1, 5), (2, intMax), (3, intMin), (xs.length - 1, 39),
+        (xs.length, 100), (intMax, -1), (intMin, 1)] : List (Int × Int)) do
+      for ys in [[], [7], [intMin, intMax]] do
+        out := out ++ listIntCases xs i v ys
   return out
 
 /-- Random cases from a fixed seed: `perFunction` for each function. -/
@@ -326,7 +360,13 @@ def randomCases (seed : UInt64) (perFunction : Nat) : List Case := Id.run do
     let (i, s5) := randomIn s4 (-2) (bytes.length + 4)
     let (xs, s6) := randomInts s5
     let (more, s7) := randomBytes s6
-    s := s7
+    let (ys, s8) := randomInts s7
+    let (k, s9) := randomIn s8 (-2) (xs.length + 4)
+    let (pick, s10) := next s9
+    s := s10
+    -- The value is an item of the list half of the time, for include?.
+    let v := if pick % 2 == 0 && !xs.isEmpty then xs[pick.toNat % xs.length]! else b
+    out := out ++ listIntCases xs k v ys
     out := out ++ listCases xs ++ [plusCase bytes more, frameCase more] ++ writerCases a
     for (fn, f) in binaryInt do
       out := out ++ [intCases fn f a (if fn.startsWith "shift" then n else b)]

@@ -24,6 +24,9 @@ Agentica/        the checked Lean code: Prelude/ (the model of the VM),
                  their to_i, Prelude/UInt64/<Method>.lean a builtin of
                  UInt64, Prelude/Int/Wrap.lean the Int.wrap_* builtins
   Prelude/String/<Method>.lean  one builtin of String
+  Prelude/List.lean  List[T] as Lean `List α`: `List.size`, `List.at`
+  Prelude/List/<Method>.lean  one builtin of List (Plus is `+`, Append is
+                 `push`, Include is `include?` on `List[Int]`)
   Prelude/Bytes.lean, Prelude/Result.lean  the Bytes and Result types
   Prelude/Bytes/<Method>.lean, Prelude/Result/<Method>.lean  one builtin
                  of Bytes or Result (Plus is `+`)

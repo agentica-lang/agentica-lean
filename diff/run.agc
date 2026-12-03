@@ -62,6 +62,20 @@ def call_unwrap(items: List[Int]) -> String = "bytes #{bytes_text(Bytes.from_lis
 
 def call_plus(a: Bytes, b: Bytes) -> String = "bytes #{bytes_text(a + b)}"
 
+def call_list_size(xs: List[Int]) -> String = "int #{xs.size}"
+
+def call_list_at(xs: List[Int], i: Int) -> String = "int #{xs[i]}"
+
+def call_list_append(xs: List[Int], v: Int) -> String = "list #{ints_text(xs.push(v))}"
+
+def call_list_plus(a: List[Int], b: List[Int]) -> String = "list #{ints_text(a + b)}"
+
+def call_list_set(xs: List[Int], i: Int, v: Int) -> String = "list #{ints_text(xs.set(i, v))}"
+
+def call_list_reverse(xs: List[Int]) -> String = "list #{ints_text(xs.reverse)}"
+
+def call_list_include(xs: List[Int], v: Int) -> String = "bool #{xs.include?(v)}"
+
 def call_write_u8(value: Int) -> String = "bytes #{bytes_text(Binary.write_u8(value.wrap_uint8))}"
 
 def call_write_i8(value: Int) -> String = "bytes #{bytes_text(Binary.write_i8(value.wrap_int8))}"
@@ -192,6 +206,46 @@ def parse_ints(text: String) -> Result[List[Int]]
   ok(items)
 end
 
+# Ints as a comma list, `-` for none. It never halts.
+def ints_text(items: List[Int]) -> String
+  return "-" if items.size == 0
+  items.map { |n| n.to_s }.join(",")
+end
+
+# The `list_` cases: a list of Ints, then Ints, or a second list for `list_plus`.
+def run_ints_case(name: String, args: List[String]) -> String
+  count = 2
+  if name == "list_size" or name == "list_reverse"
+    count = 1
+  elsif name == "list_set"
+    count = 3
+  end
+  return "harness bad case: #{name} with #{args.size} arguments" if args.size != count
+  items = parse_ints(args[0])
+  return "harness bad Ints: #{args[0]}" if not items.ok?
+  xs = items.unwrap!
+  if name == "list_plus"
+    other = parse_ints(args[1])
+    return "harness bad Ints: #{args[1]}" if not other.ok?
+    return call_list_plus(xs, other.unwrap!)
+  end
+  ints: List[Int] = []
+  for k in 1...args.size
+    value = args[k].to_i
+    return "harness bad Int: #{args[k]}" if not value.ok?
+    ints = ints.push(value.unwrap!)
+  end
+  case name
+    "list_size" -> call_list_size(xs)
+    "list_reverse" -> call_list_reverse(xs)
+    "list_at" -> call_list_at(xs, ints[0])
+    "list_append" -> call_list_append(xs, ints[0])
+    "list_include" -> call_list_include(xs, ints[0])
+    "list_set" -> call_list_set(xs, ints[0], ints[1])
+    _ -> "harness bad case: #{name}"
+  end
+end
+
 # The cases whose arguments are not all Int: a list of Ints, or two Bytes.
 def run_list_case(name: String, args: List[String]) -> String
   if name == "plus"
@@ -302,6 +356,7 @@ end
 # may halt.
 def run_case(name: String, args: List[String]) -> String
   return run_list_case(name, args) if name == "from_list" or name == "unwrap" or name == "plus"
+  return run_ints_case(name, args) if name.start_with?("list_")
   return "harness bad case: #{name} with #{args.size} arguments" if arity(name) < 0 or args.size != arity(name)
   ints: List[Int] = []
   first = 0
