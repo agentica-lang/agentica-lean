@@ -48,13 +48,16 @@ theorem AInt.ofInt_toInt {n : Nat} (h : n < 2 ^ 63) : (AInt.ofInt n).bits.toInt 
   simp only [AInt.ofInt, BitVec.ofInt_natCast]
   exact toInt_ofNat_of_lt h
 
-/-- A literal inside the 64-bit range has its value. -/
-theorem AInt.ofInt_toInt_of_range {n : Int} (h : -2 ^ 63 ≤ n) (h' : n < 2 ^ 63) :
-    (AInt.ofInt n).bits.toInt = n :=
-  BitVec.toInt_ofInt_eq_self (w := 64) (by decide) h h'
-
 /-- Two `Int`s with the same signed value are equal. -/
 theorem AInt.ext_toInt {a b : AInt} (h : a.bits.toInt = b.bits.toInt) : a = b := by
   cases a; cases b; simp only [AInt.mk.injEq]; exact BitVec.toInt_inj.mp h
+
+/-- An `Int` that is not negative is `ofInt` of a natural, the form that
+`mul_ofNat`, `div_ofNat` and `mod_ofNat` take. -/
+theorem AInt.eq_ofInt_toNat (a : AInt) (h : 0 ≤ a.bits.toInt) :
+    a.bits.toInt.toNat < 2 ^ 63 ∧ a = AInt.ofInt (a.bits.toInt.toNat : Nat) := by
+  have hlt : a.bits.toInt.toNat < 2 ^ 63 := by have := BitVec.toInt_lt (x := a.bits); omega
+  refine ⟨hlt, AInt.ext_toInt ?_⟩
+  rw [AInt.ofInt_toInt hlt]; omega
 
 end Agentica

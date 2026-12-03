@@ -17,7 +17,7 @@ Agentica/        the checked Lean code: Prelude/ (the model of the VM),
                  and M := Except RuntimeError
   Prelude/Int.lean  AInt (an Agentica Int: a structure of 64 bits)
   Prelude/Int/<Method>.lean  one builtin of Int, with its theorems;
-                 Arith (+, -), Neg (unary -) and Compare (==, <, ...)
+                 Arith (+, -), Mul (*), Div (/), Mod (%), Neg (unary -) and Compare (==, <, ...)
                  hold the operators, Bits the bit_* builtins
   Prelude/Sized.lean  the sized integer types: AUInt8 ... AUInt64 and
                  AInt8 ... AInt32 (their bits); Prelude/Sized/ToI.lean

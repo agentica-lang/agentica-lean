@@ -290,6 +290,11 @@ def bytesCases (b : List UInt8) (i : Int) : List Case :=
 /-- The fixed cases: the edges of every function. -/
 def fixedCases : List Case := Id.run do
   let mut out : List Case := []
+  -- Products on both sides of the overflow edge: 3037000499² fits, 3037000500²
+  -- does not, and -2^32 * 2^31 is MIN.
+  for a in [2147483648, -2147483648, 3037000499, 3037000500, -3037000500, 4294967296, -4294967296] do
+    for b in [2147483648, -2147483648, 3037000499, 3037000500, -3037000500] do
+      out := out ++ [intCases "mul" AInt.mul a b]
   for a in edges do
     for b in edges do
       for (fn, f) in [("add", AInt.add), ("sub", AInt.sub)] ++ mulDiv do
