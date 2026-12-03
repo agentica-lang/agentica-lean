@@ -1,4 +1,4 @@
-import Agentica.Prelude.List
+import Agentica.Prelude.List.Append
 
 /-!
 # `List` `+`
@@ -37,7 +37,7 @@ theorem plus_assoc {α : Type} (a b c : _root_.List α) :
 
 /-- `a.push(x)` is `a + [x]`. -/
 theorem plus_singleton {α : Type} (a : _root_.List α) (x : α) :
-    List.plus a [x] = a ++ [x] := rfl
+    List.plus a [x] = List.append a x := rfl
 
 example : List.plus [AInt.ofInt 1] [AInt.ofInt 2, AInt.ofInt 3] =
     [AInt.ofInt 1, AInt.ofInt 2, AInt.ofInt 3] := rfl

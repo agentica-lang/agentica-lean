@@ -1,5 +1,7 @@
 import Agentica.Prelude.List
 import Agentica.Prelude.Int.Compare
+import Agentica.Prelude.List.Append
+import Agentica.Prelude.List.Reverse
 
 /-!
 # `List.include?` on `List[Int]`
@@ -38,15 +40,15 @@ theorem include?_iff (xs : _root_.List AInt) (x : AInt) : List.include? xs x = t
         · exact m
 
 /-- An appended item is a member. -/
-theorem include?_append_self (xs : _root_.List AInt) (x : AInt) :
-    List.include? (xs ++ [x]) x = true := by
-  rw [include?_iff]; simp
+theorem include?_push_self (xs : _root_.List AInt) (x : AInt) :
+    List.include? (List.append xs x) x = true := by
+  rw [include?_iff]; simp [List.append]
 
 /-- A list and its reverse have the same members. -/
 theorem include?_reverse (xs : _root_.List AInt) (x : AInt) :
-    List.include? (_root_.List.reverse xs) x = List.include? xs x := by
+    List.include? (List.reverse xs) x = List.include? xs x := by
   apply Bool.eq_iff_iff.mpr
-  rw [include?_iff, include?_iff, _root_.List.mem_reverse]
+  rw [include?_iff, include?_iff, List.reverse, _root_.List.mem_reverse]
 
 example : List.include? [AInt.ofInt 1, AInt.ofInt (-2)] (AInt.ofInt (-2)) = true := rfl
 

@@ -155,16 +155,16 @@ def self_test(agentica: str, text: str) -> int:
     """Each planted input must fail, for its own reason."""
     lines = text.splitlines(keepends=True)
 
-    def planted_missing_argument() -> str:
-        # The first `at` case that halts, with its index argument dropped: it
-        # must not pass as the halt of Bytes.at.
+    def planted_missing_argument(function: str) -> str:
+        # The first `function` case that halts, with its index argument
+        # dropped: it must not pass as the halt of the index.
         out = list(lines)
         for k, line in enumerate(out):
             id_, fn, args, expected = line.rstrip("\n").split("\t")
-            if fn == "at" and expected.startswith("halt"):
+            if fn == function and expected.startswith("halt"):
                 out[k] = "\t".join([id_, fn, args.split(" ")[0], expected]) + "\n"
                 return "".join(out)
-        raise AssertionError("no halting at case")
+        raise AssertionError(f"no halting {function} case")
 
     def planted_changed_value() -> str:
         out = list(lines)
@@ -210,7 +210,9 @@ def self_test(agentica: str, text: str) -> int:
         ("an empty case file", "", "no cases"),
         ("a case list without add", "".join(l for l in lines if "\tadd\t" not in l),
          "functions differ"),
-        ("a case with a missing argument", planted_missing_argument(), "harness bad case"),
+        ("an at case with a missing argument", planted_missing_argument("at"), "harness bad case"),
+        ("a list_at case with a missing argument", planted_missing_argument("list_at"),
+         "harness bad case"),
         ("a changed expected value", planted_changed_value(), None),
         ("a wrong error kind", planted_wrong_kind(), None),
     ]

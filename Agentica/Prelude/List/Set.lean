@@ -38,7 +38,7 @@ theorem set_ofInt {α : Type} (xs : _root_.List α) (i : Nat) (x : α) (hi : i <
   simp only [List.set, hn, hc, ↓reduceIte]
 
 /-- The size does not change. -/
-theorem length_set {α : Type} (xs ys : _root_.List α) (i : AInt) (x : α)
+theorem length_after_set {α : Type} (xs ys : _root_.List α) (i : AInt) (x : α)
     (h : List.set xs i x = .ok ys) : ys.length = xs.length := by
   unfold List.set at h
   split at h

@@ -26,10 +26,11 @@ namespace Agentica
 halts. -/
 def List.size {α : Type} (xs : _root_.List α) : AInt := ⟨BitVec.ofNat 64 xs.length⟩
 
-/-- Agentica `List.at(xs, i)`, also `xs[i]` (`vm/builtins.c`, `builtin_list_at`
-and `list_index`). It follows the C code: `i < 0 || (uint64_t)i >= len` is
-`RUNTIME-INDEX-OUT-OF-RANGE`, else the item at `i`. A negative index does not
-count from the end. -/
+/-- Agentica `List.at(xs, i)` (`vm/builtins.c`, `builtin_list_at` and
+`list_index`), also `xs[i]`, which lowers to the `list-get` opcode
+(`vm/interp.c`, `agc_op_list_get`). Both follow the same check:
+`i < 0 || (uint64_t)i >= len` is `RUNTIME-INDEX-OUT-OF-RANGE`, else the item at
+`i`. A negative index does not count from the end. -/
 def List.at {α : Type} (xs : _root_.List α) (i : AInt) : M α :=
   if h : i.bits.toInt < 0 ∨ xs.length ≤ i.bits.toNat then .error .indexOutOfRange
   else .ok (xs[i.bits.toNat]'(by omega))
