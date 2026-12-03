@@ -12,6 +12,12 @@ import Agentica.Prelude.Int.ShiftLeft
 import Agentica.Prelude.Int.ShiftRight
 import Agentica.Prelude.Int.ShiftRightUnsigned
 import Agentica.Prelude.Int.Wrap
+import Agentica.Prelude.List
+import Agentica.Prelude.List.Append
+import Agentica.Prelude.List.Include
+import Agentica.Prelude.List.Plus
+import Agentica.Prelude.List.Reverse
+import Agentica.Prelude.List.Set
 import Agentica.Prelude.Result
 import Agentica.Prelude.Result.Unwrap
 import Agentica.Prelude.RuntimeError
