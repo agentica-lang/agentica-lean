@@ -85,9 +85,7 @@ def unique_reversed(xs: List[Int]) -> List[Int]
 end
 
 ## `xs` with item `i` one more; it halts for an index outside `xs`.
-def bump(xs: List[Int], i: Int) -> List[Int]
-  xs.set(i, xs[i] + 1)
-end
+def bump(xs: List[Int], i: Int) -> List[Int] = xs.set(i, xs[i] + 1)
 
 ## How many values `a..b` has; the counter stops at `b`, even at the top of `Int`.
 def count_inclusive(a: Int, b: Int) -> Int

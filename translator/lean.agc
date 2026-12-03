@@ -243,6 +243,7 @@ def function_text(functions: Map[String, Analysis.Body], body: Analysis.Body, na
     namespace: namespace,
     mutable: Set.new(rebound(body.body)),
   )
+
   for p in body.params
     if start.mutable.include?(p.name)
       start = emit(start, "let mut #{ident(p.name)} := #{ident(p.name)}")
