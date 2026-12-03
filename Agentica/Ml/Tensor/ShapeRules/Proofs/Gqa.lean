@@ -6,7 +6,8 @@ import Agentica.Model.Gqa
 
 `folded_index`, `gqa_group`, `gqa_kv_head` and `gqa_folded_query` of ml's
 `ShapeRules`, as translated, give the hand models of
-`Agentica/Model/Gqa.lean` when no step halts. With `offset_eq`, the fold
+`Agentica/Model/Gqa.lean` when no step halts: no divisor is 0 (`kv`,
+`group`), and no product or sum reaches `2^63`. With `offset_eq`, the fold
 theorem holds for the translated `offset`: `offset_fold`.
 -/
 
@@ -70,15 +71,17 @@ theorem gqa_folded_query_eq (b heads s d kv : Nat) (hh : heads < 2 ^ 63)
 
 /-- The fold moves no data, for the translated `offset`: query head `h`,
 position `i` of `[b, kv * group, s, d]` and its folded row of
-`[b, kv, group * s, d]` give one offset. -/
+`[b, kv, group * s, d]` give one offset, and neither halts. -/
 theorem offset_fold (b kv group s d bi h i di : Nat)
     (hin : InBox [bi, h, i, di] [b, kv * group, s, d])
     (hv : volume [b, kv * group, s, d] < 2 ^ 63) :
     ShapeRules.offset (ints [b, kv * group, s, d]) (ints [bi, h, i, di]) =
+        pure (AInt.ofInt (Model.offset [b, kv * group, s, d] [bi, h, i, di])) ∧
       ShapeRules.offset (ints [b, kv, group * s, d])
-        (ints ([bi] ++ Model.folded_index h i group s ++ [di])) := by
-  rw [offset_eq _ _ hin hv (by simp),
-    offset_eq _ _ (folded_inBox hin) (by rw [← volume_fold]; exact hv) (by simp),
+          (ints ([bi] ++ Model.folded_index h i group s ++ [di])) =
+        pure (AInt.ofInt (Model.offset [b, kv * group, s, d] [bi, h, i, di])) := by
+  refine ⟨offset_eq _ _ hin hv (by simp), ?_⟩
+  rw [offset_eq _ _ (folded_inBox hin) (by rw [← volume_fold]; exact hv) (by simp),
     Model.offset_fold]
 
 end Agentica.Ml.Tensor.ShapeRules.Proofs

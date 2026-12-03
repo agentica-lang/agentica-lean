@@ -11,8 +11,9 @@ With `heads = kv * group`, the query `[b, heads, seq, d]` read as
 
 - `offset_fold`: both indices have one row-major offset, so the fold is a
   reshape and moves no data;
-- `folded_inBox`, `folded_inj` and `folded_unfolded`: the index map is a
-  bijection between the two boxes;
+- `folded_inBox`, `folded_inj`, `unfolded_inBox` and `folded_unfolded`: the
+  index map is a bijection between the two boxes, with `unfolded_index` its
+  inverse;
 - `kv_head_folded`: the key and value head of the folded row is the one
   `Reference.attention` gives query head `h` (`gqa_kv_head`).
 
@@ -36,8 +37,13 @@ def gqa_folded_query (q : List Nat) (kv_heads : Nat) : List Nat :=
 def folded_index (head position group seq : Nat) : List Nat :=
   [head / group, (head % group) * seq + position]
 
+/-- The query head and position of row `row` of key and value head `k`: the
+inverse of `folded_index`. -/
+def unfolded_index (k row group seq : Nat) : List Nat :=
+  [k * group + row / seq, row % seq]
+
 /-- With `heads = kv * group`, the folded query shape is `[b, kv, group * s, d]`. -/
-theorem gqa_folded_query_eq (b kv group s d : Nat) (hkv : 0 < kv) :
+theorem gqa_folded_query_of_mul (b kv group s d : Nat) (hkv : 0 < kv) :
     gqa_folded_query [b, kv * group, s, d] kv = [b, kv, group * s, d] := by
   simp [gqa_folded_query, gqa_group, Nat.mul_div_cancel_left _ hkv]
 
@@ -92,17 +98,44 @@ theorem folded_inj {group s h h' i i' : Nat} (hi : i < s) (hi' : i' < s)
   have em' : h % group = h' % group := Nat.eq_of_mul_eq_mul_right hs em
   exact ⟨by rw [← m1, ← m2, e1, em'], rfl⟩
 
+/-- A folded index inside `[b, kv, group * s, d]` unfolds into
+`[b, kv * group, s, d]`. -/
+theorem unfolded_inBox {b kv group s d bi k row di : Nat}
+    (hin : InBox [bi, k, row, di] [b, kv, group * s, d]) :
+    InBox ([bi] ++ unfolded_index k row group s ++ [di]) [b, kv * group, s, d] := by
+  cases hin with
+  | cons hb hin => cases hin with
+  | cons hk hin => cases hin with
+  | cons hrow hin => cases hin with
+  | cons hd hin =>
+    have hs : 0 < s := Nat.pos_of_ne_zero fun e => by subst e; simp at hrow
+    have hq : row / s < group := (Nat.div_lt_iff_lt_mul hs).mpr hrow
+    refine InBox.cons hb (InBox.cons ?_ (InBox.cons (Nat.mod_lt _ hs) (InBox.cons hd InBox.nil)))
+    have : (k + 1) * group ≤ kv * group := Nat.mul_le_mul_right _ hk
+    rw [Nat.succ_mul] at this
+    omega
+
 /-- Every row of the folded query is some query head and position: row `row`
-of key and value head `kv` is head `kv * group + row / s`, position `row % s`. -/
-theorem folded_unfolded {kv row group s : Nat} (hg : 0 < group) (hs : 0 < s)
-    (hrow : row < group * s) :
-    folded_index (kv * group + row / s) (row % s) group s = [kv, row] := by
+of key and value head `k` is `unfolded_index k row group s`, that is head
+`k * group + row / s` at position `row % s`. -/
+theorem folded_unfolded {k row group s : Nat} (hrow : row < group * s) :
+    folded_index (k * group + row / s) (row % s) group s = [k, row] := by
+  have hs : 0 < s := Nat.pos_of_ne_zero fun e => by subst e; simp at hrow
+  have hg : 0 < group := Nat.pos_of_ne_zero fun e => by subst e; simp at hrow
   have hq : row / s < group := (Nat.div_lt_iff_lt_mul hs).mpr hrow
-  have e1 : (kv * group + row / s) / group = kv := by
+  have e1 : (k * group + row / s) / group = k := by
     rw [Nat.mul_comm, Nat.add_comm, Nat.add_mul_div_left _ _ hg, Nat.div_eq_of_lt hq, Nat.zero_add]
-  have e2 : (kv * group + row / s) % group = row / s := by
+  have e2 : (k * group + row / s) % group = row / s := by
     rw [Nat.mul_comm, Nat.add_comm, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hq]
   simp only [folded_index, e1, e2, Nat.div_add_mod']
+
+/-- Unfolding a folded index gives the query head and position back. -/
+theorem unfolded_folded {h i group s : Nat} (hi : i < s) :
+    unfolded_index (h / group) ((h % group) * s + i) group s = [h, i] := by
+  have hs : 0 < s := by omega
+  simp only [unfolded_index,
+    Nat.mul_comm (h % group) s, Nat.mul_add_div hs, Nat.div_eq_of_lt hi, Nat.add_zero,
+    Nat.mul_add_mod, Nat.mod_eq_of_lt hi, Nat.mul_comm (h / group) group, Nat.div_add_mod]
 
 /-- The folded row of query head `h` belongs to key and value head
 `gqa_kv_head h group`, the head `Reference.attention` gives it. -/
