@@ -270,7 +270,9 @@ def loopCases (a b : Int) : List Case :=
      expected := showM (Samples.Loops.count_inclusive x y) },
    { fn := "grow", args := [toString a, toString b], expected := showM (Samples.Loops.grow x y) },
    { fn := "pairs_to", args := [toString a, toString b],
-     expected := showM (Samples.Loops.pairs_to x y) }]
+     expected := showM (Samples.Loops.pairs_to x y) },
+   { fn := "walk_from", args := [toString a, toString b],
+     expected := showResult (Samples.Loops.walk_from x y) }]
 
 /-- The list loops of `samples/loops.agc` on the list `xs`, an index `i` and a
 value `v`. -/

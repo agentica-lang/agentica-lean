@@ -122,4 +122,16 @@ def pairs_to (n bound : AInt) : M AInt := do
         break
   return count
 
+def walk_from (start n : AInt) : M (Result AInt) := do
+  match ← Agentica.Samples.Loops.step start with
+  | .error e => return .error e
+  | .ok t1 =>
+    let mut «at» := t1
+    for _ in Agentica.Range.exclusive (Agentica.AInt.ofInt 0) n do
+      match ← Agentica.Samples.Loops.step «at» with
+      | .error e => return .error e
+      | .ok t2 =>
+        «at» := t2
+    return .ok «at»
+
 end Agentica.Samples.Loops

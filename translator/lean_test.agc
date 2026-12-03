@@ -194,6 +194,60 @@ def test_refuses_a_for_over_a_set() -> Result[Void]
   refused(source, ["count"], "Set")
 end
 
+def test_gives_a_new_value_to_a_local_from_try() -> Result[Void]
+  source = <<~AGC
+    def step(n: Int) -> Result[Int]
+      return error("negative") if n < 0
+
+      ok(n + 1)
+    end
+
+    def walk(start: Int, n: Int) -> Result[Int]
+      at = try step(start)
+      for x in [n]
+        _ = try step(x)
+        at = try step(at)
+      end
+
+      ok(at)
+    end
+  AGC
+  text = try translate(source, ["walk"])
+  Test.assert(
+    text.include?(
+      <<~LEAN,
+    def walk (start n : AInt) : M (Result AInt) := do
+      match ← Agentica.Out.step start with
+      | .error e => return .error e
+      | .ok t1 =>
+        let mut «at» := t1
+        for x in [n] do
+          match ← Agentica.Out.step x with
+          | .error e => return .error e
+          | .ok _ =>
+            match ← Agentica.Out.step «at» with
+            | .error e => return .error e
+            | .ok t2 =>
+              «at» := t2
+        return .ok «at»
+  LEAN
+    ),
+    text,
+  )
+end
+
+def test_ends_a_loop_body_after_a_let() -> Result[Void]
+  source = <<~AGC
+    def check(xs: List[Int]) -> Void
+      for i in 0...xs.size
+        _ = xs[i]
+      end
+    end
+  AGC
+  text = try translate(source, ["check"])
+  Test.assert(text.include?("    let _ ← Agentica.List.at xs i\n    Pure.pure ()\n"), text)
+end
+
 def test_refuses_a_for_over_bytes() -> Result[Void]
   source = <<~AGC
     def total(data: Bytes) -> Int

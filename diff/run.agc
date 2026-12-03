@@ -145,6 +145,8 @@ def call_grow(n: Int, k: Int) -> String = "int #{Loops.grow(n, k)}"
 
 def call_pairs_to(n: Int, bound: Int) -> String = "int #{Loops.pairs_to(n, bound)}"
 
+def call_walk_from(a: Int, b: Int) -> String = result_text(Loops.walk_from(a, b))
+
 def call_twice(xs: List[Int]) -> String = "list #{ints_text(Loops.twice(xs))}"
 
 def call_prefix_sums(xs: List[Int]) -> String = "list #{ints_text(Loops.prefix_sums(xs))}"
@@ -356,7 +358,7 @@ def arity(name: String) -> Int
     "lt", "le", "gt", "ge", "at", "read_u16_le", "read_u16_be", "read_u32_le", "read_u64_le", "read_i64_le",
     "read_i16_le", "read_i32_le", "read_u8", "read_i8", "read_u32_be", "read_u64_be", "read_i16_be", "read_i32_be",
     "read_i64_be", "uint64_bit_and", "uint64_shift_right", "sum_range", "count_even", "first_above", "walk",
-    "count_inclusive", "grow", "pairs_to",
+    "count_inclusive", "grow", "pairs_to", "walk_from",
   ]
 
   return 2 if two.any? do |x| x == name end
@@ -514,6 +516,8 @@ def run_case(name: String, args: List[String]) -> String
     return call_grow(a, b)
   elsif name == "pairs_to"
     return call_pairs_to(a, b)
+  elsif name == "walk_from"
+    return call_walk_from(a, b)
   elsif name == "uint64_bit_and"
     return call_uint64_bit_and(a, b)
   elsif name == "uint64_shift_right"

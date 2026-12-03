@@ -129,3 +129,13 @@ def pairs_to(n: Int, bound: Int) -> Int
 
   count
 end
+
+## `walk` that starts with a `step` of its own.
+def walk_from(start: Int, n: Int) -> Result[Int]
+  at = try step(start)
+  for _ in 0...n
+    at = try step(at)
+  end
+
+  ok(at)
+end

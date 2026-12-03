@@ -395,11 +395,11 @@ def bind(functions: Map[String, Analysis.Body], gen: Gen, node: Analysis.Node, n
 
   child = node.children[0]
   if child.kind == "try"
-    return match_try(functions, gen, child, "| .ok #{name} =>", true) if !again
+    return match_try(functions, gen, child, "| .ok #{name} =>", true) if !again and !gen.mutable.include?(node.text)
 
     t = fresh(gen)
     g = try match_try(functions, t.gen, child, "| .ok #{t.text} =>", true)
-    return ok(emit(g, "#{name} := #{t.text}"))
+    return ok(emit(g, "#{head} := #{t.text}"))
   end
 
   parts = try value(functions, gen, child)
@@ -430,7 +430,12 @@ def for_statement(functions: Map[String, Analysis.Body], gen: Gen, node: Analysi
 
   inner = g.with(lines: [], indent: g.indent + 2)
   body = try block(functions, inner, node.children[1].children, false)
-  if body.lines.empty?
+  # A do block cannot end with a `let` or an empty match arm.
+  last = ""
+  if !body.lines.empty?
+    last = body.lines.last.strip
+  end
+  if !body.terminal and (last == "" or last.start_with?("let ") or last.end_with?("=>"))
     body = emit(body, "Pure.pure ()")
   end
 
