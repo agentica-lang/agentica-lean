@@ -39,7 +39,7 @@ Agentica/        the checked Lean code: Prelude/ (the model of the VM),
   Ml/Tensor/ShapeRules/Proofs/  each translated function equals its hand
                  model, by hand
   Model/         hand models of ml's shape math on Nat (Offset: row-major
-                 offset), with their theorems
+                 offset, Gqa: the GQA fold), with their theorems
   Std/Binary/Proofs/  theorems about the generated code, by hand
 ml-commit        the agentica-lang/ml commit that Agentica/Ml/ translates
 scripts/ml.sh    puts that commit in vendor/ml (not committed); run it
