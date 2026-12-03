@@ -29,7 +29,8 @@ trusted like the prelude (README.md).
 
 namespace Agentica.Model
 
-/-- The result shape of `dot_general` with `batch` axes on both sides and
+/-- The result shape of `dot_general` with the same `batch` axes on both sides
+(the spec also allows different ones, which ml never passes) and
 contracted axes `lc` (left) and `rc` (right): the batch sizes, then the other
 axes of the left, then the other axes of the right, each in order. -/
 def dotShape (lhs rhs batch lc rc : List Nat) : List Nat :=
