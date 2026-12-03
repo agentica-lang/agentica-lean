@@ -7,7 +7,7 @@ on:
     - cron: "17 6 * * *"
   workflow_dispatch:
   pull_request:
-    paths: [scripts/ml-drift.sh, .github/workflows/ml-drift.yml]
+    paths: [ml-commit, scripts/ml-drift.sh, .github/workflows/ml-drift.yml]
 
 permissions:
   contents: read

@@ -48,7 +48,8 @@ ml-commit        the agentica-lang/ml commit that Agentica/Ml/ translates
 scripts/ml.sh    puts that commit in vendor/ml (not committed); run it
                  before the translator and the difftest
 scripts/ml-drift.sh  fails when shape_rules.agc at ml main differs from
-                 ml-commit (daily in .github/workflows/ml-drift.yml)
+                 ml-commit (daily in .github/workflows/ml-drift.yml;
+                 GitHub turns the schedule off after 60 idle days)
 samples/         small .agc programs that the translator and the
                  difftest use (loops.agc)
 translator/      the translator, in Agentica, on Analysis.bodies:
