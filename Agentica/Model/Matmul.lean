@@ -8,13 +8,17 @@ multiplies `x : [m, in]` by a weight `w : [out, in]` contracted on axis 1, where
 it used to transpose `w` and contract on axis 0:
 
 - `dot_transpose`: both give the same matrix, each element the same fold of the
-  same products in the same order, for any `+` and `*` (so for floats too, when
-  the backend sums in that order);
+  same products in the same order, for any `+` and `*`. The spec leaves the
+  order of the sum to the backend; the model fixes index order, so for floats
+  the theorem holds only for a backend that sums both forms in that order;
+- `contracts_transpose`: the two forms need the same inner size, so ml's one
+  check of it covers both;
 - `matmul_shape_transpose`: both give the shape `[m, out]`, and `shape_dot`
   says `matmul_shape` is the shape of `dot`.
 
 `Agentica/Ml/Tensor/ShapeRules/Proofs/Matmul.lean` ties the shapes to the
-translated code.
+translated code. The model is written from the spec, so it is trusted like the
+prelude (README.md); a difftest against ml's `Reference.matmul` is #41.
 -/
 
 namespace Agentica.Model
@@ -33,13 +37,23 @@ axis 0 `c` is the row, on axis 1 the column. -/
 def rhsAt {α : Type} (w : Mat α) (axis c j : Nat) : α :=
   if axis = 0 then w.get c j else w.get j c
 
-/-- `dot_general` of `x` contracted on axis 1 with `w` contracted on `axis`:
-element `(i, j)` is the fold `x[i, 0] * w[0, j] + x[i, 1] * w[1, j] + ...` over
-the contracted axis, in index order. -/
+/-- `dot_general` of `x` contracted on axis 1 with `w` contracted on `axis`
+(0 or 1; any other axis acts as 1): element `(i, j)` is the fold
+`x[i, 0] * w[0, j] + x[i, 1] * w[1, j] + ...` over the contracted axis, in
+index order. It is `dot_general` only when `contracts x w axis`. -/
 def dot {α : Type} [Add α] [Mul α] [Zero α] (x w : Mat α) (axis : Nat) : Mat α where
   rows := x.rows
   cols := if axis = 0 then w.cols else w.rows
   get i j := (List.range x.cols).foldl (fun acc c => acc + x.get i c * rhsAt w axis c j) 0
+
+/-- The contracted sizes agree, as `dot_general` requires. -/
+def contracts {α : Type} (x w : Mat α) (axis : Nat) : Prop :=
+  x.cols = if axis = 0 then w.rows else w.cols
+
+/-- The weight on axis 1 and its transpose on axis 0 need the same inner size. -/
+theorem contracts_transpose {α : Type} (x w : Mat α) :
+    contracts x w 1 ↔ contracts x w.transpose 0 := by
+  simp [contracts, Mat.transpose]
 
 /-- The axis of a `matmul`'s right operand that it contracts. -/
 def matmul_rhs_contract (transposed : Bool) : Nat := if transposed then 1 else 0

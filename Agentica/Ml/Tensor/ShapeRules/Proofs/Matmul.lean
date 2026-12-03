@@ -35,4 +35,9 @@ theorem matmul_shape_transpose (m k out inn : Nat) :
         pure (ints [m, out]) := by
   exact ⟨rfl, rfl⟩
 
+/-- The same through the axis ml passes, `matmul_rhs_contract true`. -/
+theorem matmul_shape_linear (m k out inn : Nat) :
+    (ShapeRules.matmul_rhs_contract true >>=
+        ShapeRules.matmul_shape (ints [m, k]) (ints [out, inn])) = pure (ints [m, out]) := rfl
+
 end Agentica.Ml.Tensor.ShapeRules.Proofs
