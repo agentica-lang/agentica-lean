@@ -12,8 +12,8 @@ lean-toolchain   the pinned Lean version
 lakefile.toml    the Lake project: the `Agentica` and `Check` libraries
 Agentica.lean    the library root; imports every module under Agentica/
 Agentica/        the checked Lean code: Prelude/ (the model of the VM),
-                 Std/, Samples/ and Ml/ (the translations; Std/ also
-                 their proofs)
+                 Std/, Samples/ and Ml/ (the translations, with their
+                 proofs), Model/ (hand models)
   Prelude/RuntimeError.lean  RuntimeError (one constructor per VM code)
                  and M := Except RuntimeError
   Prelude/Int.lean  AInt (an Agentica Int: a structure of 64 bits)

@@ -6,7 +6,7 @@ The hand model of ml's `ShapeRules.offset(shape, index)`
 `at = at * shape[i] + index[i]` from `at = 0`. Inside the box of a shape (each
 index below its axis), the offset is a bijection onto `0...volume(shape)`:
 `offset_lt`, `offset_inj` and `offset_unoffset` with `unoffset_inBox`.
-`Agentica/Ml/Tensor/ShapeRules/Offset.lean` ties it to the translated code.
+`Agentica/Ml/Tensor/ShapeRules/Proofs/Offset.lean` ties it to the translated code.
 -/
 
 namespace Agentica.Model
@@ -30,7 +30,7 @@ def unoffset : List Nat → Nat → List Nat
   | [], _ => []
   | _ :: rest, n => n / volume rest :: unoffset rest (n % volume rest)
 
-theorem foldl_start (shape index : List Nat) (a : Nat) (h : shape.length ≤ index.length) :
+private theorem foldl_start (shape index : List Nat) (a : Nat) (h : shape.length ≤ index.length) :
     (shape.zip index).foldl (fun acc p => acc * p.1 + p.2) a =
       a * volume shape + (shape.zip index).foldl (fun acc p => acc * p.1 + p.2) 0 := by
   induction shape generalizing a index with

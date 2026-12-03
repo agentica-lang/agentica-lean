@@ -6,19 +6,20 @@ import Agentica.Model.Offset
 
 The translated `offset` of ml's `ShapeRules` gives `Model.offset`, the hand
 model of `Agentica/Model/Offset.lean`, for every index inside the box of a
-shape whose volume fits in an `Int`. So the theorems of the model (a bijection
+shape whose volume and rank fit in an `Int`. So the theorems of the model (a bijection
 between the box and `0...volume`) hold for the code that runs.
 -/
 
-namespace Agentica.Ml.Tensor.ShapeRules
+namespace Agentica.Ml.Tensor.ShapeRules.Proofs
 
 open Agentica.Model
+open Agentica.Ml.Tensor.ShapeRules (offset)
 
 /-- A list of naturals as Agentica `Int`s. -/
 def ints (xs : _root_.List Nat) : _root_.List AInt := xs.map fun (n : Nat) => AInt.ofInt n
 
 /-- The loop of the translated `offset`, from axis `k` on. -/
-theorem loop (shape index : _root_.List Nat) (h : InBox index shape) (hv : volume shape < 2 ^ 63)
+private theorem offset_loop (shape index : _root_.List Nat) (h : InBox index shape) (hv : volume shape < 2 ^ 63)
     (hn : shape.length < 2 ^ 63) (m k : Nat) (hkm : k + m = shape.length) :
     forIn ((_root_.List.range' k m).map fun (j : Nat) => AInt.ofInt ((AInt.ofInt 0).bits.toInt + j))
         (AInt.ofInt (Model.offset (shape.take k) (index.take k)))
@@ -66,7 +67,7 @@ theorem loop (shape index : _root_.List Nat) (h : InBox index shape) (hv : volum
     exact this
 
 /-- The translated `offset` is the hand model inside the box of a shape whose
-volume fits in an `Int`. -/
+volume and rank fit in an `Int`. -/
 theorem offset_eq (shape index : _root_.List Nat) (h : InBox index shape)
     (hv : volume shape < 2 ^ 63)
     (hn : shape.length < 2 ^ 63) :
@@ -75,7 +76,7 @@ theorem offset_eq (shape index : _root_.List Nat) (h : InBox index shape)
   have hs : (List.size (ints shape)).bits.toInt = shape.length := by
     rw [List.size_toInt _ (by simp [ints]; omega)]; simp [ints]
   simp only [Range.exclusive, hs, List.range_eq_range']
-  have := loop shape index h hv hn shape.length 0 (by omega)
+  have := offset_loop shape index h hv hn shape.length 0 (by omega)
   have h0 : (AInt.ofInt 0).bits.toInt = 0 := by decide
   have e0 : Model.offset [] [] = 0 := rfl
   simp only [List.take_zero, e0, Int.natCast_zero] at this
@@ -95,4 +96,4 @@ theorem offset_inj (shape a b : _root_.List Nat) (ha : InBox a shape) (hb : InBo
     AInt.ofInt_toInt (Nat.lt_trans (offset_lt hb) hv)] at e
   exact Model.offset_inj ha hb (by exact_mod_cast e)
 
-end Agentica.Ml.Tensor.ShapeRules
+end Agentica.Ml.Tensor.ShapeRules.Proofs
