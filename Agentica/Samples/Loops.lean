@@ -3,7 +3,13 @@ import Agentica.Prelude.Int
 import Agentica.Prelude.Int.Arith
 import Agentica.Prelude.Int.Bits
 import Agentica.Prelude.Int.Compare
+import Agentica.Prelude.Int.Neg
 import Agentica.Prelude.Int.ShiftLeft
+import Agentica.Prelude.List
+import Agentica.Prelude.List.Append
+import Agentica.Prelude.List.Include
+import Agentica.Prelude.List.Reverse
+import Agentica.Prelude.List.Set
 import Agentica.Prelude.Range
 import Agentica.Prelude.Result
 import Agentica.Prelude.RuntimeError
@@ -57,5 +63,33 @@ def walk (start n : AInt) : M (Result AInt) := do
     | .ok t1 =>
       «at» := t1
   return .ok «at»
+
+def prefix_sums (xs : List AInt) : M (List AInt) := do
+  let mut sums := ([] : List AInt)
+  let mut total := (Agentica.AInt.ofInt 0)
+  for x in xs do
+    total ← Agentica.AInt.add total x
+    sums := Agentica.List.append sums total
+  return sums
+
+def index_of (xs : List AInt) (x : AInt) : M AInt := do
+  for i in Agentica.Range.exclusive (Agentica.AInt.ofInt 0) (Agentica.List.size xs) do
+    let t1 ← Agentica.List.at xs i
+    if Agentica.AInt.eq t1 x then
+      return i
+  Agentica.AInt.neg (Agentica.AInt.ofInt 1)
+
+def unique_reversed (xs : List AInt) : M (List AInt) := do
+  let mut seen := ([] : List AInt)
+  for x in xs do
+    if Agentica.List.include? seen x then
+      continue
+    seen := Agentica.List.append seen x
+  return Agentica.List.reverse seen
+
+def bump (xs : List AInt) (i : AInt) : M (List AInt) := do
+  let t1 ← Agentica.List.at xs i
+  let t2 ← Agentica.AInt.add t1 (Agentica.AInt.ofInt 1)
+  Agentica.List.set xs i t2
 
 end Agentica.Samples.Loops

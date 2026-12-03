@@ -51,3 +51,40 @@ def walk(start: Int, n: Int) -> Result[Int]
 
   ok(at)
 end
+
+## The running sums of `xs`; it halts when a sum overflows.
+def prefix_sums(xs: List[Int]) -> List[Int]
+  sums: List[Int] = []
+  total = 0
+  for x in xs
+    total = total + x
+    sums = sums.push(total)
+  end
+
+  sums
+end
+
+## The first index of `x` in `xs`, or -1.
+def index_of(xs: List[Int], x: Int) -> Int
+  for i in 0...xs.size
+    return i if xs[i] == x
+  end
+
+  -1
+end
+
+## The items of `xs` without repeats, the last new one first.
+def unique_reversed(xs: List[Int]) -> List[Int]
+  seen: List[Int] = []
+  for x in xs
+    next if seen.include?(x)
+    seen = seen.push(x)
+  end
+
+  seen.reverse
+end
+
+## `xs` with item `i` one more; it halts for an index outside `xs`.
+def bump(xs: List[Int], i: Int) -> List[Int]
+  xs.set(i, xs[i] + 1)
+end

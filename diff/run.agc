@@ -139,6 +139,14 @@ def call_first_above(a: Int, b: Int) -> String = result_text(Loops.first_above(a
 
 def call_walk(a: Int, b: Int) -> String = result_text(Loops.walk(a, b))
 
+def call_prefix_sums(xs: List[Int]) -> String = "list #{ints_text(Loops.prefix_sums(xs))}"
+
+def call_index_of(xs: List[Int], v: Int) -> String = "int #{Loops.index_of(xs, v)}"
+
+def call_unique_reversed(xs: List[Int]) -> String = "list #{ints_text(Loops.unique_reversed(xs))}"
+
+def call_bump(xs: List[Int], i: Int) -> String = "list #{ints_text(Loops.bump(xs, i))}"
+
 def call_frame(payload: Bytes) -> String = result_bytes_text(Binary.frame(payload))
 
 def call_length(data: Bytes) -> String = "int #{data.size}"
@@ -215,10 +223,11 @@ def ints_text(items: List[Int]) -> String
   items.map { |n| n.to_s }.join(",")
 end
 
-# The `list_` cases: a list of Ints, then Ints, or a second list for `list_plus`.
+# The `list_` cases and the list loops: a list of Ints, then Ints, or a second
+# list for `list_plus`.
 def run_ints_case(name: String, args: List[String]) -> String
   count = 2
-  if name == "list_size" or name == "list_reverse"
+  if ["list_size", "list_reverse", "prefix_sums", "unique_reversed"].include?(name)
     count = 1
   elsif name == "list_set"
     count = 3
@@ -245,6 +254,10 @@ def run_ints_case(name: String, args: List[String]) -> String
     "list_append" -> call_list_append(xs, ints[0])
     "list_include" -> call_list_include(xs, ints[0])
     "list_set" -> call_list_set(xs, ints[0], ints[1])
+    "prefix_sums" -> call_prefix_sums(xs)
+    "index_of" -> call_index_of(xs, ints[0])
+    "unique_reversed" -> call_unique_reversed(xs)
+    "bump" -> call_bump(xs, ints[0])
     _ -> "harness bad case: #{name}"
   end
 end
@@ -359,7 +372,8 @@ end
 # may halt.
 def run_case(name: String, args: List[String]) -> String
   return run_list_case(name, args) if name == "from_list" or name == "unwrap" or name == "plus"
-  return run_ints_case(name, args) if name.start_with?("list_")
+  list_loops = ["prefix_sums", "index_of", "unique_reversed", "bump"]
+  return run_ints_case(name, args) if name.start_with?("list_") or list_loops.include?(name)
   return "harness bad case: #{name} with #{args.size} arguments" if arity(name) < 0 or args.size != arity(name)
   ints: List[Int] = []
   first = 0

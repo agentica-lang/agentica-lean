@@ -140,13 +140,16 @@ all of it.
   measure on `AInt` and needs `termination_by`. A `def` by well-founded
   recursion is irreducible, so a golden over it needs `decide +kernel` or
   `unseal`, not `rfl`. `partial` is not used: it gives nothing to prove.
-- **Loops (step 3).** A loop becomes a function with fuel, with the top call
-  given `2^64` steps. Running out is its own constructor, `outOfFuel`, in the
-  fuel wrapper's own type, not in `RuntimeError`, which keeps one constructor
-  per VM code (so `RuntimeError.code` stays total). The differential test
-  fails if it ever sees it. The definition stays total. A theorem that
-  a call does not halt says `∃ v, f x = pure v` (or `f x = pure v`), never
-  `f x ≠ .error e`, since that also holds when the fuel runs out.
+- **Loops.** A `for` over a `List` or a range is a Lean `for ... in ... do`,
+  with no fuel: each loop has an end. `a...b` and `a..b` are
+  `Agentica.Range.exclusive` and `Agentica.Range.inclusive`
+  (`Agentica/Prelude/Range.lean`): the VM reads the bounds once and the
+  range is empty unless `a < b` (or `a <= b`), as in `lower_range_for`
+  (`compiler/lower/lower_stmt.agc`). The Lean range lists every value, so a
+  difftest case keeps its ranges small. `next` is `continue`, `break` is
+  `break`, and `return` in a loop is `return`. A local that gets a new value
+  is a `let mut`, and the new value is `x := v` (or `x ← v` when it can halt).
+  `while` and a `for` over other types (`Bytes`, `Map`) are refused.
 - **Not modelled.** The stack depth (`RUNTIME-STACK-OVERFLOW`), the step
   limit (`RUNTIME-STEP-LIMIT`, `--max-steps`) and memory. A theorem may give
   a value where the VM runs out of them.

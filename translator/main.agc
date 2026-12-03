@@ -19,7 +19,7 @@ JOBS = [
   ),
   Lean.Job(
     source: "samples/loops.agc",
-    roots: ["sum_range", "count_even", "first_above", "walk"],
+    roots: ["sum_range", "count_even", "first_above", "walk", "prefix_sums", "index_of", "unique_reversed", "bump"],
     path: "Agentica/Samples/Loops.lean",
     namespace: "Agentica.Samples.Loops",
   ),

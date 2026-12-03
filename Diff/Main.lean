@@ -267,6 +267,19 @@ def loopCases (a b : Int) : List Case :=
    { fn := "walk", args := [toString a, toString b],
      expected := showResult (Samples.Loops.walk x y) }]
 
+/-- The list loops of `samples/loops.agc` on the list `xs`, an index `i` and a
+value `v`. -/
+def loopListCases (xs : List Int) (i v : Int) : List Case :=
+  let l := xs.map AInt.ofInt
+  let a := showInts xs
+  [{ fn := "prefix_sums", args := [a], expected := showListM (Samples.Loops.prefix_sums l) },
+   { fn := "index_of", args := [a, toString v],
+     expected := showM (Samples.Loops.index_of l (AInt.ofInt v)) },
+   { fn := "unique_reversed", args := [a],
+     expected := showListM (Samples.Loops.unique_reversed l) },
+   { fn := "bump", args := [a, toString i],
+     expected := showListM (Samples.Loops.bump l (AInt.ofInt i)) }]
+
 /-- The other readers of `std/binary`, as `translator/` writes them
 (`Agentica/Std/Binary.lean`), each with the text of its result. -/
 def readers : List (String × (Bytes → AInt → String)) :=
@@ -351,7 +364,8 @@ def fixedCases : List Case := Id.run do
     { fn := "sum_range", args := [toString a, toString b],
       expected := showM (Samples.Loops.sum_range (AInt.ofInt a) (AInt.ofInt b)) }
   -- A walk that overflows on its last step.
-  out := out ++ loopCases (intMax - 2) 2
+  let walkEnd := showResult (Samples.Loops.walk (AInt.ofInt (intMax - 2)) (AInt.ofInt 2))
+  out := out ++ [{ fn := "walk", args := [toString (intMax - 2), "2"], expected := walkEnd }]
   for b in [[], [1], [1, 2, 255], List.replicate 300 7] do
     out := out ++ [frameCase b]
   for a in [[], [1], [1, 2, 255]] do
@@ -360,10 +374,12 @@ def fixedCases : List Case := Id.run do
   -- Lists of Ints: indices around both ends and the extremes; values inside,
   -- outside and at the edges.
   let lists : List (List Int) :=
-    [[], [0], [1, 2, -3], [intMax, intMin, 0, -1], [5, 5, 5], (List.range 40).map Int.ofNat]
+    [[], [0], [1, 2, -3], [intMax, intMin, 0, -1], [5, 5, 5], (List.range 40).map Int.ofNat,
+     [intMax, 1], [3, 1, 3, 2, 1]]
   for xs in lists do
     for (i, v) in ([(-1, 0), (0, -3), (1, 5), (2, intMax), (3, intMin), (xs.length - 1, 39),
         (xs.length, 100), (intMax, -1), (intMin, 1)] : List (Int × Int)) do
+      out := out ++ loopListCases xs i v
       for ys in [[], [7], [intMin, intMax]] do
         out := out ++ listIntCases xs i v ys
   return out
@@ -386,7 +402,7 @@ def randomCases (seed : UInt64) (perFunction : Nat) : List Case := Id.run do
     s := s10
     -- The value is an item of the list half of the time, for include?.
     let v := if pick % 2 == 0 && !xs.isEmpty then xs[pick.toNat % xs.length]! else b
-    out := out ++ listIntCases xs k v ys
+    out := out ++ listIntCases xs k v ys ++ loopListCases xs k v
     out := out ++ listCases xs ++ [plusCase bytes more, frameCase more] ++ writerCases a
     for (fn, f) in binaryInt do
       out := out ++ [intCases fn f a (if fn.startsWith "shift" then n else b)]
