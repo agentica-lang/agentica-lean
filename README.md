@@ -2,6 +2,8 @@
 
 Translate pure [Agentica](https://github.com/agentica-lang/agentica) functions to Lean 4, and prove things about the translated code.
 
+The docs site: https://www.agentica-lang.com/agentica-lean/
+
 ## What this repo does
 
 The plan is in issue #3, and the design in [docs/translator.md](docs/translator.md). It has three parts:
