@@ -46,13 +46,16 @@ theorem load32_be_in_range (data : Bytes) (offset : AInt) (type : String)
     (Bytes.byte_lt _ _)]
   rfl
 
-/-- In range, `read_u32_be` never halts and is the big-endian value. -/
+/-- In range, `read_u32_be` never halts and is the big-endian value, as a
+`UInt32`. -/
 theorem read_u32_be_in_range (data : Bytes) (offset : AInt)
     (h0 : 0 ≤ offset.bits.toInt) (h4 : offset.bits.toInt + 4 ≤ data.data.size) :
     ∃ c, read_u32_be data offset = pure (.ok c) ∧
-      c.bits.toInt = be32 data offset.bits.toNat := by
+      c.bits.toNat = be32 data offset.bits.toNat := by
   have := be32_lt data offset.bits.toNat
-  exact ⟨_, load32_be_in_range data offset "u32" h0 h4, AInt.toInt_ofNat_of_lt (by omega)⟩
+  refine ⟨⟨BitVec.ofNat 32 (be32 data offset.bits.toNat)⟩, ?_, AInt.toNat_ofNat_width this⟩
+  rw [read_u32_be, load32_be_in_range data offset "u32" h0 h4]
+  simp only [pure_bind, AInt.wrap_uint32_ofNat]
 
 /-- Out of range, `read_u32_be` never halts and gives the documented error. -/
 theorem read_u32_be_out_of_range (data : Bytes) (offset : AInt)

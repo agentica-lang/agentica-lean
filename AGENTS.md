@@ -19,6 +19,10 @@ Agentica/        the checked Lean code: Prelude/ (the model of the VM),
   Prelude/Int/<Method>.lean  one builtin of Int, with its theorems;
                  Arith (+, -), Neg (unary -) and Compare (==, <, ...)
                  hold the operators, Bits the bit_* builtins
+  Prelude/Sized.lean  the sized integer types: AUInt8 ... AUInt64 and
+                 AInt8 ... AInt32 (their bits); Prelude/Sized/ToI.lean
+                 their to_i, Prelude/UInt64/<Method>.lean a builtin of
+                 UInt64, Prelude/Int/Wrap.lean the Int.wrap_* builtins
   Prelude/String/<Method>.lean  one builtin of String
   Prelude/Bytes.lean, Prelude/Result.lean  the Bytes and Result types
   Prelude/Bytes/<Method>.lean, Prelude/Result/<Method>.lean  one builtin

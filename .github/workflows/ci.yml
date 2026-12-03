@@ -65,8 +65,8 @@ jobs:
       - name: Install the pinned Agentica release
         uses: agentica-lang/setup-agentica@2d68f4c3d20ca2c6567bf9dc2378543132f872a8 # v1
         with:
-          version: 0.32.0-alpha.2
-          sha256: d12798db7e2d2dc4022fc9c1e15812ffdd1060c5fca78a9c54f28daec1172140 # linux-x86_64
+          version: 0.41.0
+          sha256: fff11316a51d04c89e084494f9ae30726a388c0c65aa7f8b4b23c11f36870a7c # linux-x86_64
 
       # The translator (translator/): its tests, its style, and that the
       # committed translations are what it writes now.

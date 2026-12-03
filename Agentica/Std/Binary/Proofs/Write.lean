@@ -3,8 +3,9 @@ import Agentica.Std.Binary
 /-!
 # The writers of `std/binary`
 
-Theorems about `fits`, `pack`, the `bytesN_be` and `bytesN_le` helpers and the
-range errors of the writers of `Agentica/Std/Binary.lean`.
+Theorems about `pack` and the `bytesN_be` and `bytesN_le` helpers of
+`Agentica/Std/Binary.lean`. A writer takes a sized value, so it has no range
+error.
 `RoundTrip.lean` reads the bytes of each writer back.
 -/
 
@@ -131,9 +132,23 @@ theorem bytes4_be_eq (v : AInt) :
   rw [pack_eq _ (by simp; omega) (by simp)]
   refine ⟨_, rfl, rfl, ?_, ?_, ?_, ?_⟩ <;> simp [Bytes.byte] <;> omega
 
-/-- `bytes8_le` never halts and is the low 8 bytes of the 64 bits of `v`,
+/-- `to_i!` of a `UInt64` below 256 never halts and keeps the bits. -/
+theorem to_i!_byte (a : AUInt64) (h : a.bits.toNat < 256) : AUInt64.to_i! a = .ok ⟨a.bits⟩ := by
+  have : a.bits.toNat ≤ 9223372036854775807 := by omega
+  simp only [AUInt64.to_i!, this, ↓reduceIte]
+
+/-- `(v >> s) & 255` of a `UInt64` is byte `s / 8` of it. -/
+theorem u64_byte (v : AUInt64) (s : Nat) :
+    (AUInt64.bit_and ⟨v.bits >>> s⟩ (AUInt64.ofInt 255)).bits.toNat = v.bits.toNat / 2 ^ s % 256 := by
+  rw [AUInt64.toNat_bit_and]
+  show (v.bits >>> s).toNat &&& _ = _
+  rw [BitVec.toNat_ushiftRight, Nat.shiftRight_eq_div_pow]
+  have : (AUInt64.ofInt 255).bits.toNat = 2 ^ 8 - 1 := rfl
+  rw [this, Nat.and_two_pow_sub_one_eq_mod]
+
+/-- `bytes8_le` never halts and is the 8 bytes of the `UInt64` `v`,
 little-endian. -/
-theorem bytes8_le_eq (v : AInt) :
+theorem bytes8_le_eq (v : AUInt64) :
     ∃ b, bytes8_le v = pure b ∧ b.data.size = 8 ∧
       b.byte 0 = v.bits.toNat % 256 ∧
       b.byte 1 = v.bits.toNat / 2 ^ 8 % 256 ∧
@@ -142,31 +157,53 @@ theorem bytes8_le_eq (v : AInt) :
       b.byte 4 = v.bits.toNat / 2 ^ 32 % 256 ∧
       b.byte 5 = v.bits.toNat / 2 ^ 40 % 256 ∧
       b.byte 6 = v.bits.toNat / 2 ^ 48 % 256 ∧
-      b.byte 7 = v.bits.toNat / 2 ^ 56 % 256 := by
-  have l := and_255 v
-  obtain ⟨c8, h8, l8⟩ := shift_and v 8 (by omega)
-  replace h8 : AInt.shift_right v (AInt.ofInt 8) = .ok c8 := h8
-  obtain ⟨c16, h16, l16⟩ := shift_and v 16 (by omega)
-  replace h16 : AInt.shift_right v (AInt.ofInt 16) = .ok c16 := h16
-  obtain ⟨c24, h24, l24⟩ := shift_and v 24 (by omega)
-  replace h24 : AInt.shift_right v (AInt.ofInt 24) = .ok c24 := h24
-  obtain ⟨c32, h32, l32⟩ := shift_and v 32 (by omega)
-  replace h32 : AInt.shift_right v (AInt.ofInt 32) = .ok c32 := h32
-  obtain ⟨c40, h40, l40⟩ := shift_and v 40 (by omega)
-  replace h40 : AInt.shift_right v (AInt.ofInt 40) = .ok c40 := h40
-  obtain ⟨c48, h48, l48⟩ := shift_and v 48 (by omega)
-  replace h48 : AInt.shift_right v (AInt.ofInt 48) = .ok c48 := h48
-  obtain ⟨c56, h56, l56⟩ := shift_and v 56 (by omega)
-  replace h56 : AInt.shift_right v (AInt.ofInt 56) = .ok c56 := h56
-  simp only [bytes8_le, h8, h16, h24, h32, h40, h48, h56, bind, Except.bind]
+      b.byte 7 = v.bits.toNat / 2 ^ 56 := by
+  have l0 : (AUInt64.bit_and v (AUInt64.ofInt 255)).bits.toNat = v.bits.toNat % 256 := by
+    rw [AUInt64.toNat_bit_and]
+    have : (AUInt64.ofInt 255).bits.toNat = 2 ^ 8 - 1 := rfl
+    rw [this, Nat.and_two_pow_sub_one_eq_mod]
+  have t0 := to_i!_byte _ (by rw [l0]; omega)
+  have s8 : AUInt64.shift_right v (AInt.ofInt 8) = .ok ⟨v.bits >>> 8⟩ :=
+    AUInt64.shift_right_lit v 8 (by omega)
+  have s16 : AUInt64.shift_right v (AInt.ofInt 16) = .ok ⟨v.bits >>> 16⟩ :=
+    AUInt64.shift_right_lit v 16 (by omega)
+  have s24 : AUInt64.shift_right v (AInt.ofInt 24) = .ok ⟨v.bits >>> 24⟩ :=
+    AUInt64.shift_right_lit v 24 (by omega)
+  have s32 : AUInt64.shift_right v (AInt.ofInt 32) = .ok ⟨v.bits >>> 32⟩ :=
+    AUInt64.shift_right_lit v 32 (by omega)
+  have s40 : AUInt64.shift_right v (AInt.ofInt 40) = .ok ⟨v.bits >>> 40⟩ :=
+    AUInt64.shift_right_lit v 40 (by omega)
+  have s48 : AUInt64.shift_right v (AInt.ofInt 48) = .ok ⟨v.bits >>> 48⟩ :=
+    AUInt64.shift_right_lit v 48 (by omega)
+  have s56 : AUInt64.shift_right v (AInt.ofInt 56) = .ok ⟨v.bits >>> 56⟩ :=
+    AUInt64.shift_right_lit v 56 (by omega)
+  have l8 := u64_byte v 8
+  have t8 := to_i!_byte _ (by rw [l8]; omega)
+  have l16 := u64_byte v 16
+  have t16 := to_i!_byte _ (by rw [l16]; omega)
+  have l24 := u64_byte v 24
+  have t24 := to_i!_byte _ (by rw [l24]; omega)
+  have l32 := u64_byte v 32
+  have t32 := to_i!_byte _ (by rw [l32]; omega)
+  have l40 := u64_byte v 40
+  have t40 := to_i!_byte _ (by rw [l40]; omega)
+  have l48 := u64_byte v 48
+  have t48 := to_i!_byte _ (by rw [l48]; omega)
+  have l56 : (v.bits >>> 56).toNat = v.bits.toNat / 2 ^ 56 := by
+    rw [BitVec.toNat_ushiftRight, Nat.shiftRight_eq_div_pow]
+  have t56 := to_i!_byte ⟨v.bits >>> 56⟩ (by
+    have := v.bits.isLt
+    show (v.bits >>> 56).toNat < 256
+    rw [l56]; omega)
+  simp only [bytes8_le, s8, s16, s24, s32, s40, s48, s56, t0, t8, t16, t24, t32, t40, t48, t56, bind, Except.bind]
   rw [pack_eq _ (by simp; omega) (by simp)]
   refine ⟨_, rfl, rfl, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> simp [Bytes.byte] <;> omega
 
-/-- `bytes8_be` never halts and is the low 8 bytes of the 64 bits of `v`,
+/-- `bytes8_be` never halts and is the 8 bytes of the `UInt64` `v`,
 big-endian. -/
-theorem bytes8_be_eq (v : AInt) :
+theorem bytes8_be_eq (v : AUInt64) :
     ∃ b, bytes8_be v = pure b ∧ b.data.size = 8 ∧
-      b.byte 0 = v.bits.toNat / 2 ^ 56 % 256 ∧
+      b.byte 0 = v.bits.toNat / 2 ^ 56 ∧
       b.byte 1 = v.bits.toNat / 2 ^ 48 % 256 ∧
       b.byte 2 = v.bits.toNat / 2 ^ 40 % 256 ∧
       b.byte 3 = v.bits.toNat / 2 ^ 32 % 256 ∧
@@ -174,41 +211,46 @@ theorem bytes8_be_eq (v : AInt) :
       b.byte 5 = v.bits.toNat / 2 ^ 16 % 256 ∧
       b.byte 6 = v.bits.toNat / 2 ^ 8 % 256 ∧
       b.byte 7 = v.bits.toNat % 256 := by
-  have l := and_255 v
-  obtain ⟨c8, h8, l8⟩ := shift_and v 8 (by omega)
-  replace h8 : AInt.shift_right v (AInt.ofInt 8) = .ok c8 := h8
-  obtain ⟨c16, h16, l16⟩ := shift_and v 16 (by omega)
-  replace h16 : AInt.shift_right v (AInt.ofInt 16) = .ok c16 := h16
-  obtain ⟨c24, h24, l24⟩ := shift_and v 24 (by omega)
-  replace h24 : AInt.shift_right v (AInt.ofInt 24) = .ok c24 := h24
-  obtain ⟨c32, h32, l32⟩ := shift_and v 32 (by omega)
-  replace h32 : AInt.shift_right v (AInt.ofInt 32) = .ok c32 := h32
-  obtain ⟨c40, h40, l40⟩ := shift_and v 40 (by omega)
-  replace h40 : AInt.shift_right v (AInt.ofInt 40) = .ok c40 := h40
-  obtain ⟨c48, h48, l48⟩ := shift_and v 48 (by omega)
-  replace h48 : AInt.shift_right v (AInt.ofInt 48) = .ok c48 := h48
-  obtain ⟨c56, h56, l56⟩ := shift_and v 56 (by omega)
-  replace h56 : AInt.shift_right v (AInt.ofInt 56) = .ok c56 := h56
-  simp only [bytes8_be, h8, h16, h24, h32, h40, h48, h56, bind, Except.bind]
+  have l0 : (AUInt64.bit_and v (AUInt64.ofInt 255)).bits.toNat = v.bits.toNat % 256 := by
+    rw [AUInt64.toNat_bit_and]
+    have : (AUInt64.ofInt 255).bits.toNat = 2 ^ 8 - 1 := rfl
+    rw [this, Nat.and_two_pow_sub_one_eq_mod]
+  have t0 := to_i!_byte _ (by rw [l0]; omega)
+  have s8 : AUInt64.shift_right v (AInt.ofInt 8) = .ok ⟨v.bits >>> 8⟩ :=
+    AUInt64.shift_right_lit v 8 (by omega)
+  have s16 : AUInt64.shift_right v (AInt.ofInt 16) = .ok ⟨v.bits >>> 16⟩ :=
+    AUInt64.shift_right_lit v 16 (by omega)
+  have s24 : AUInt64.shift_right v (AInt.ofInt 24) = .ok ⟨v.bits >>> 24⟩ :=
+    AUInt64.shift_right_lit v 24 (by omega)
+  have s32 : AUInt64.shift_right v (AInt.ofInt 32) = .ok ⟨v.bits >>> 32⟩ :=
+    AUInt64.shift_right_lit v 32 (by omega)
+  have s40 : AUInt64.shift_right v (AInt.ofInt 40) = .ok ⟨v.bits >>> 40⟩ :=
+    AUInt64.shift_right_lit v 40 (by omega)
+  have s48 : AUInt64.shift_right v (AInt.ofInt 48) = .ok ⟨v.bits >>> 48⟩ :=
+    AUInt64.shift_right_lit v 48 (by omega)
+  have s56 : AUInt64.shift_right v (AInt.ofInt 56) = .ok ⟨v.bits >>> 56⟩ :=
+    AUInt64.shift_right_lit v 56 (by omega)
+  have l8 := u64_byte v 8
+  have t8 := to_i!_byte _ (by rw [l8]; omega)
+  have l16 := u64_byte v 16
+  have t16 := to_i!_byte _ (by rw [l16]; omega)
+  have l24 := u64_byte v 24
+  have t24 := to_i!_byte _ (by rw [l24]; omega)
+  have l32 := u64_byte v 32
+  have t32 := to_i!_byte _ (by rw [l32]; omega)
+  have l40 := u64_byte v 40
+  have t40 := to_i!_byte _ (by rw [l40]; omega)
+  have l48 := u64_byte v 48
+  have t48 := to_i!_byte _ (by rw [l48]; omega)
+  have l56 : (v.bits >>> 56).toNat = v.bits.toNat / 2 ^ 56 := by
+    rw [BitVec.toNat_ushiftRight, Nat.shiftRight_eq_div_pow]
+  have t56 := to_i!_byte ⟨v.bits >>> 56⟩ (by
+    have := v.bits.isLt
+    show (v.bits >>> 56).toNat < 256
+    rw [l56]; omega)
+  simp only [bytes8_be, s8, s16, s24, s32, s40, s48, s56, t0, t8, t16, t24, t32, t40, t48, t56, bind, Except.bind]
   rw [pack_eq _ (by simp; omega) (by simp)]
   refine ⟨_, rfl, rfl, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> simp [Bytes.byte] <;> omega
-
-/-- In range, `fits` is `ok`. -/
-theorem fits_ok (value low high : AInt) (type : String)
-    (h0 : low.bits.toInt ≤ value.bits.toInt) (h1 : value.bits.toInt ≤ high.bits.toInt) :
-    fits value low high type = pure (.ok ()) := by
-  have : (if AInt.lt value low then true else AInt.gt value high) = false := by
-    simp only [AInt.lt, AInt.gt, decide_eq_true_eq]; split <;> simp <;> omega
-  simp only [fits, this, Bool.false_eq_true, ↓reduceIte]
-
-/-- Out of range, `fits` is the documented error. -/
-theorem fits_out (value low high : AInt) (type : String)
-    (h : value.bits.toInt < low.bits.toInt ∨ high.bits.toInt < value.bits.toInt) :
-    fits value low high type = pure (.error { kind := "argument", message := (
-      "value " ++ String.from_int value ++ " does not fit in " ++ type) }) := by
-  have : (if AInt.lt value low then true else AInt.gt value high) = true := by
-    simp only [AInt.lt, AInt.gt, decide_eq_true_eq]; split <;> simp <;> omega
-  simp only [fits, this, ↓reduceIte]
 
 /-- Two `Int` values with the same signed value are equal. -/
 theorem aint_eq (a b : AInt) (h : a.bits.toInt = b.bits.toInt) : a = b := by
@@ -229,142 +271,5 @@ theorem digits8 (n : Nat) (h : n < 2 ^ 64) :
       2 ^ 24 * (n / 2 ^ 24 % 256) + 2 ^ 32 * (n / 2 ^ 32 % 256) + 2 ^ 40 * (n / 2 ^ 40 % 256) +
       2 ^ 48 * (n / 2 ^ 48 % 256) + 2 ^ 56 * (n / 2 ^ 56 % 256) = n := by
   omega
-
-/-- Out of range, `write_u8` never halts and gives the documented error. -/
-theorem write_u8_out_of_range (v : AInt)
-    (h : v.bits.toInt < 0 ∨ 255 < v.bits.toInt) :
-    write_u8 v = pure (.error { kind := "argument", message := (
-      "value " ++ String.from_int v ++ " does not fit in u8") }) := by
-  have hl : (AInt.ofInt 0).bits.toInt = 0 := by decide
-  have hh : (AInt.ofInt 255).bits.toInt = 255 := by decide
-  have hf := fits_out v (AInt.ofInt 0) (AInt.ofInt 255) "u8" (by omega)
-  simp only [write_u8, hf, bind, Except.bind, String.append_assoc]
-  rfl
-
-/-- Out of range, `write_i8` never halts and gives the documented error. -/
-theorem write_i8_out_of_range (v : AInt)
-    (h : v.bits.toInt < -128 ∨ 127 < v.bits.toInt) :
-    write_i8 v = pure (.error { kind := "argument", message := (
-      "value " ++ String.from_int v ++ " does not fit in i8") }) := by
-  have hn : AInt.neg (AInt.ofInt 128) = .ok (AInt.ofInt (-128)) := rfl
-  have hl : (AInt.ofInt (-128)).bits.toInt = -128 := by decide
-  have hh : (AInt.ofInt 127).bits.toInt = 127 := by decide
-  have hf := fits_out v (AInt.ofInt (-128)) (AInt.ofInt 127) "i8" (by omega)
-  simp only [write_i8, hn, hf, bind, Except.bind, String.append_assoc]
-  rfl
-
-/-- Out of range, `write_u16_be` never halts and gives the documented error. -/
-theorem write_u16_be_out_of_range (v : AInt)
-    (h : v.bits.toInt < 0 ∨ 65535 < v.bits.toInt) :
-    write_u16_be v = pure (.error { kind := "argument", message := (
-      "value " ++ String.from_int v ++ " does not fit in u16") }) := by
-  have hl : (AInt.ofInt 0).bits.toInt = 0 := by decide
-  have hh : (AInt.ofInt 65535).bits.toInt = 65535 := by decide
-  have hf := fits_out v (AInt.ofInt 0) (AInt.ofInt 65535) "u16" (by omega)
-  simp only [write_u16_be, hf, bind, Except.bind, String.append_assoc]
-  rfl
-
-/-- Out of range, `write_i16_be` never halts and gives the documented error. -/
-theorem write_i16_be_out_of_range (v : AInt)
-    (h : v.bits.toInt < -32768 ∨ 32767 < v.bits.toInt) :
-    write_i16_be v = pure (.error { kind := "argument", message := (
-      "value " ++ String.from_int v ++ " does not fit in i16") }) := by
-  have hn : AInt.neg (AInt.ofInt 32768) = .ok (AInt.ofInt (-32768)) := rfl
-  have hl : (AInt.ofInt (-32768)).bits.toInt = -32768 := by decide
-  have hh : (AInt.ofInt 32767).bits.toInt = 32767 := by decide
-  have hf := fits_out v (AInt.ofInt (-32768)) (AInt.ofInt 32767) "i16" (by omega)
-  simp only [write_i16_be, hn, hf, bind, Except.bind, String.append_assoc]
-  rfl
-
-/-- Out of range, `write_u16_le` never halts and gives the documented error. -/
-theorem write_u16_le_out_of_range (v : AInt)
-    (h : v.bits.toInt < 0 ∨ 65535 < v.bits.toInt) :
-    write_u16_le v = pure (.error { kind := "argument", message := (
-      "value " ++ String.from_int v ++ " does not fit in u16") }) := by
-  have hl : (AInt.ofInt 0).bits.toInt = 0 := by decide
-  have hh : (AInt.ofInt 65535).bits.toInt = 65535 := by decide
-  have hf := fits_out v (AInt.ofInt 0) (AInt.ofInt 65535) "u16" (by omega)
-  simp only [write_u16_le, hf, bind, Except.bind, String.append_assoc]
-  rfl
-
-/-- Out of range, `write_i16_le` never halts and gives the documented error. -/
-theorem write_i16_le_out_of_range (v : AInt)
-    (h : v.bits.toInt < -32768 ∨ 32767 < v.bits.toInt) :
-    write_i16_le v = pure (.error { kind := "argument", message := (
-      "value " ++ String.from_int v ++ " does not fit in i16") }) := by
-  have hn : AInt.neg (AInt.ofInt 32768) = .ok (AInt.ofInt (-32768)) := rfl
-  have hl : (AInt.ofInt (-32768)).bits.toInt = -32768 := by decide
-  have hh : (AInt.ofInt 32767).bits.toInt = 32767 := by decide
-  have hf := fits_out v (AInt.ofInt (-32768)) (AInt.ofInt 32767) "i16" (by omega)
-  simp only [write_i16_le, hn, hf, bind, Except.bind, String.append_assoc]
-  rfl
-
-/-- Out of range, `write_u32_be` never halts and gives the documented error. -/
-theorem write_u32_be_out_of_range (v : AInt)
-    (h : v.bits.toInt < 0 ∨ 4294967295 < v.bits.toInt) :
-    write_u32_be v = pure (.error { kind := "argument", message := (
-      "value " ++ String.from_int v ++ " does not fit in u32") }) := by
-  have hl : (AInt.ofInt 0).bits.toInt = 0 := by decide
-  have hh : (AInt.ofInt 4294967295).bits.toInt = 4294967295 := by decide
-  have hf := fits_out v (AInt.ofInt 0) (AInt.ofInt 4294967295) "u32" (by omega)
-  simp only [write_u32_be, hf, bind, Except.bind, String.append_assoc]
-  rfl
-
-/-- Out of range, `write_i32_be` never halts and gives the documented error. -/
-theorem write_i32_be_out_of_range (v : AInt)
-    (h : v.bits.toInt < -2147483648 ∨ 2147483647 < v.bits.toInt) :
-    write_i32_be v = pure (.error { kind := "argument", message := (
-      "value " ++ String.from_int v ++ " does not fit in i32") }) := by
-  have hn : AInt.neg (AInt.ofInt 2147483648) = .ok (AInt.ofInt (-2147483648)) := rfl
-  have hl : (AInt.ofInt (-2147483648)).bits.toInt = -2147483648 := by decide
-  have hh : (AInt.ofInt 2147483647).bits.toInt = 2147483647 := by decide
-  have hf := fits_out v (AInt.ofInt (-2147483648)) (AInt.ofInt 2147483647) "i32" (by omega)
-  simp only [write_i32_be, hn, hf, bind, Except.bind, String.append_assoc]
-  rfl
-
-/-- Out of range, `write_u32_le` never halts and gives the documented error. -/
-theorem write_u32_le_out_of_range (v : AInt)
-    (h : v.bits.toInt < 0 ∨ 4294967295 < v.bits.toInt) :
-    write_u32_le v = pure (.error { kind := "argument", message := (
-      "value " ++ String.from_int v ++ " does not fit in u32") }) := by
-  have hl : (AInt.ofInt 0).bits.toInt = 0 := by decide
-  have hh : (AInt.ofInt 4294967295).bits.toInt = 4294967295 := by decide
-  have hf := fits_out v (AInt.ofInt 0) (AInt.ofInt 4294967295) "u32" (by omega)
-  simp only [write_u32_le, hf, bind, Except.bind, String.append_assoc]
-  rfl
-
-/-- Out of range, `write_i32_le` never halts and gives the documented error. -/
-theorem write_i32_le_out_of_range (v : AInt)
-    (h : v.bits.toInt < -2147483648 ∨ 2147483647 < v.bits.toInt) :
-    write_i32_le v = pure (.error { kind := "argument", message := (
-      "value " ++ String.from_int v ++ " does not fit in i32") }) := by
-  have hn : AInt.neg (AInt.ofInt 2147483648) = .ok (AInt.ofInt (-2147483648)) := rfl
-  have hl : (AInt.ofInt (-2147483648)).bits.toInt = -2147483648 := by decide
-  have hh : (AInt.ofInt 2147483647).bits.toInt = 2147483647 := by decide
-  have hf := fits_out v (AInt.ofInt (-2147483648)) (AInt.ofInt 2147483647) "i32" (by omega)
-  simp only [write_i32_le, hn, hf, bind, Except.bind, String.append_assoc]
-  rfl
-
-/-- Out of range, `write_u64_be` never halts and gives the documented error. -/
-theorem write_u64_be_out_of_range (v : AInt)
-    (h : v.bits.toInt < 0 ∨ 9223372036854775807 < v.bits.toInt) :
-    write_u64_be v = pure (.error { kind := "argument", message := (
-      "value " ++ String.from_int v ++ " does not fit in u64") }) := by
-  have hl : (AInt.ofInt 0).bits.toInt = 0 := by decide
-  have hh : (AInt.ofInt 9223372036854775807).bits.toInt = 9223372036854775807 := by decide
-  have hf := fits_out v (AInt.ofInt 0) (AInt.ofInt 9223372036854775807) "u64" (by omega)
-  simp only [write_u64_be, hf, bind, Except.bind, String.append_assoc]
-  rfl
-
-/-- Out of range, `write_u64_le` never halts and gives the documented error. -/
-theorem write_u64_le_out_of_range (v : AInt)
-    (h : v.bits.toInt < 0 ∨ 9223372036854775807 < v.bits.toInt) :
-    write_u64_le v = pure (.error { kind := "argument", message := (
-      "value " ++ String.from_int v ++ " does not fit in u64") }) := by
-  have hl : (AInt.ofInt 0).bits.toInt = 0 := by decide
-  have hh : (AInt.ofInt 9223372036854775807).bits.toInt = 9223372036854775807 := by decide
-  have hf := fits_out v (AInt.ofInt 0) (AInt.ofInt 9223372036854775807) "u64" (by omega)
-  simp only [write_u64_le, hf, bind, Except.bind, String.append_assoc]
-  rfl
 
 end Agentica.Std.Binary

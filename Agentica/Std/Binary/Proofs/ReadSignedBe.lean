@@ -6,7 +6,7 @@ import Agentica.Std.Binary.Proofs.ReadU32Be
 # The big-endian signed readers
 
 Theorems about `read_i16_be` and `read_i32_be` of `Agentica/Std/Binary.lean`.
-`extend` is in `ReadSigned.lean`.
+`signed_of_lt` is in `ReadSigned.lean`.
 -/
 
 namespace Agentica.Std.Binary
@@ -21,11 +21,9 @@ theorem read_i16_be_in_range (data : Bytes) (offset : AInt)
   intro v
   have := Bytes.byte_lt data offset.bits.toNat
   have := Bytes.byte_lt data (offset.bits.toNat + 1)
-  obtain ⟨c, hc, hcv⟩ := extend_16 v (by omega)
-  refine ⟨c, ?_, hcv⟩
+  refine ⟨⟨BitVec.ofNat 16 v⟩, ?_, signed_of_lt 16 v (by omega) (by omega)⟩
   rw [read_i16_be, load16_be_in_range data offset "i16" h0 h2]
-  simp only [pure_bind]
-  rw [hc]
+  simp only [pure_bind, AInt.wrap_int16_ofNat]
   rfl
 
 /-- In range, `read_i32_be` never halts and is the two's complement value of
@@ -36,12 +34,10 @@ theorem read_i32_be_in_range (data : Bytes) (offset : AInt)
       c.bits.toInt = if be32 data offset.bits.toNat < 2 ^ 31
         then (be32 data offset.bits.toNat : Int)
         else be32 data offset.bits.toNat - 2 ^ 32 := by
-  obtain ⟨c, hc, hcv⟩ := extend_32 (be32 data offset.bits.toNat) (be32_lt data _)
-  refine ⟨c, ?_, hcv⟩
+  refine ⟨⟨BitVec.ofNat 32 (be32 data offset.bits.toNat)⟩, ?_,
+    signed_of_lt 32 _ (by omega) (be32_lt data _)⟩
   rw [read_i32_be, load32_be_in_range data offset "i32" h0 h4]
-  simp only [pure_bind]
-  rw [hc]
-  rfl
+  simp only [pure_bind, AInt.wrap_int32_ofNat]
 
 /-- Out of range, `read_i16_be` never halts and gives the documented error. -/
 theorem read_i16_be_out_of_range (data : Bytes) (offset : AInt)

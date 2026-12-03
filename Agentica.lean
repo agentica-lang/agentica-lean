@@ -11,10 +11,16 @@ import Agentica.Prelude.Int.Neg
 import Agentica.Prelude.Int.ShiftLeft
 import Agentica.Prelude.Int.ShiftRight
 import Agentica.Prelude.Int.ShiftRightUnsigned
+import Agentica.Prelude.Int.Wrap
 import Agentica.Prelude.Result
 import Agentica.Prelude.Result.Unwrap
 import Agentica.Prelude.RuntimeError
+import Agentica.Prelude.Sized
+import Agentica.Prelude.Sized.ToI
 import Agentica.Prelude.String.FromInt
+import Agentica.Prelude.UInt64.Bits
+import Agentica.Prelude.UInt64.ShiftRight
+import Agentica.Prelude.UInt64.ToI
 import Agentica.Std.Binary
 import Agentica.Std.Binary.Proofs.Frame
 import Agentica.Std.Binary.Proofs.Read8

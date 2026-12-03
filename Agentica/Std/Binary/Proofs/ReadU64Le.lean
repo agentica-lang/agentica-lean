@@ -3,7 +3,7 @@ import Agentica.Std.Binary.Proofs.ReadU32Le
 /-!
 # `read_u64_le` and `read_i64_le`
 
-Theorems about `load64_le`, `unsigned64`, `read_u64_le` and `read_i64_le` of
+Theorems about `load64_le`, `read_u64_le` and `read_i64_le` of
 `Agentica/Std/Binary.lean`.
 -/
 
@@ -76,19 +76,6 @@ theorem le64_lt (data : Bytes) (o : Nat) : le64 data o < 2 ^ 64 := by
   have := lt (o + 7)
   unfold le64; omega
 
-/-- `le64` is below `2^63` exactly when the top byte is below 128. -/
-theorem le64_lt_iff (data : Bytes) (o : Nat) :
-    le64 data o < 2 ^ 63 ↔ data.byte (o + 7) < 128 := by
-  have lt := Bytes.byte_lt data
-  have := lt o
-  have := lt (o + 1)
-  have := lt (o + 2)
-  have := lt (o + 3)
-  have := lt (o + 4)
-  have := lt (o + 5)
-  have := lt (o + 6)
-  unfold le64; omega
-
 /-- The signed value of the 64 bits of `le64`: two's complement. -/
 theorem le64_toInt (data : Bytes) (o : Nat) :
     (BitVec.ofNat 64 (le64 data o)).toInt =
@@ -107,40 +94,16 @@ theorem read_i64_le_in_range (data : Bytes) (offset : AInt)
         else le64 data offset.bits.toNat - 2 ^ 64 :=
   ⟨_, load64_le_in_range data offset "i64" h0 h8, le64_toInt data _⟩
 
-/-- In range, `read_u64_le` never halts. When the top byte is below 128 it is
-the little-endian value; otherwise the value is above `Int.MAX` and it is the
-documented error. -/
+/-- In range, `read_u64_le` never halts and is the little-endian value, as a
+`UInt64`. -/
 theorem read_u64_le_in_range (data : Bytes) (offset : AInt)
     (h0 : 0 ≤ offset.bits.toInt) (h8 : offset.bits.toInt + 8 ≤ data.data.size) :
-    read_u64_le data offset =
-      if data.byte (offset.bits.toNat + 7) < 128 then
-        pure (.ok ⟨BitVec.ofNat 64 (le64 data offset.bits.toNat)⟩)
-      else
-        pure (.error { kind := "number.range", message := (
-          "u64 at offset " ++ String.from_int offset ++ " does not fit in Int") }) := by
-  have h0i : (AInt.ofInt 0).bits.toInt = 0 := AInt.ofInt_toInt (n := 0) (by omega)
-  have ht := le64_toInt data offset.bits.toNat
-  have hiff := le64_lt_iff data offset.bits.toNat
-  have hlt := le64_lt data offset.bits.toNat
-  rw [read_u64_le, load64_le_in_range data offset "u64" h0 h8]
-  simp only [pure_bind, unsigned64, AInt.lt, h0i]
-  by_cases hb : data.byte (offset.bits.toNat + 7) < 128
-  · have : ¬ (BitVec.ofNat 64 (le64 data offset.bits.toNat)).toInt < 0 := by
-      rw [ht, ite_eq_left (hiff.mpr hb)]; omega
-    simp only [hb, this, decide_false, ↓reduceIte, Bool.false_eq_true]
-  · have : (BitVec.ofNat 64 (le64 data offset.bits.toNat)).toInt < 0 := by
-      rw [ht, ite_eq_right (fun h => hb (hiff.mp h))]; omega
-    simp only [hb, this, decide_true, ↓reduceIte]
-
-/-- In range with the top byte below 128, `read_u64_le` is `ok` of the
-little-endian value. -/
-theorem read_u64_le_toInt (data : Bytes) (offset : AInt)
-    (h0 : 0 ≤ offset.bits.toInt) (h8 : offset.bits.toInt + 8 ≤ data.data.size)
-    (hb : data.byte (offset.bits.toNat + 7) < 128) :
     ∃ c, read_u64_le data offset = pure (.ok c) ∧
-      c.bits.toInt = le64 data offset.bits.toNat := by
-  refine ⟨_, by rw [read_u64_le_in_range data offset h0 h8, ite_eq_left hb], ?_⟩
-  exact AInt.toInt_ofNat_of_lt ((le64_lt_iff data _).mpr hb)
+      c.bits.toNat = le64 data offset.bits.toNat := by
+  refine ⟨⟨BitVec.ofNat 64 (le64 data offset.bits.toNat)⟩, ?_,
+    AInt.toNat_ofNat_width (le64_lt data _)⟩
+  rw [read_u64_le, load64_le_in_range data offset "u64" h0 h8]
+  rfl
 
 /-- Out of range, `read_u64_le` never halts and gives the documented error. -/
 theorem read_u64_le_out_of_range (data : Bytes) (offset : AInt)

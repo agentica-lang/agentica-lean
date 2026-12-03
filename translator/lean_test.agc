@@ -55,6 +55,34 @@ def test_binds_try_inside_an_expression() -> Result[Void]
   )
 end
 
+def test_writes_sized_types_and_their_literals() -> Result[Void]
+  source = <<~AGC
+    def low(value: UInt64) -> Int = value.shift_right(8).bit_and(255).to_i!
+
+    def narrow(n: Int) -> UInt16 = n.wrap_uint16
+
+    def widen(n: Int8) -> Int = n.to_i
+  AGC
+  text = try translate(source, ["low", "narrow", "widen"])
+  Test.assert(
+    text.include?(
+      <<~LEAN,
+    def low (value : AUInt64) : M AInt := do
+      let t1 ← Agentica.AUInt64.shift_right value (Agentica.AInt.ofInt 8)
+      let t2 := Agentica.AUInt64.bit_and t1 (Agentica.AUInt64.ofInt 255)
+      Agentica.AUInt64.to_i! t2
+
+    def narrow (n : AInt) : M AUInt16 := do
+      return Agentica.AInt.wrap_uint16 n
+
+    def widen (n : AInt8) : M AInt := do
+      return Agentica.AInt8.to_i n
+  LEAN
+    ),
+    text,
+  )
+end
+
 def test_runs_named_arguments_in_source_order() -> Result[Void]
   source = <<~AGC
     def sub2(a: Int, b: Int) -> Int = a - b
@@ -191,11 +219,9 @@ private
 
 def translate(source: String, roots: List[String]) -> Result[String]
   path = "translator_fixture.agc"
-  session = (
-    Analysis.workspace()
+  session = Analysis.workspace()
     |> Analysis.open()
     |> Analysis.update(path, source)
-  )
 
   found = try Analysis.bodies(session, path)
   Lean.translate(Lean.Job(source: path, roots: roots, path: "Out.lean", namespace: "Agentica.Out"), found)

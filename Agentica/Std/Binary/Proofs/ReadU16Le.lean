@@ -91,21 +91,19 @@ theorem load16_le_in_range (data : Bytes) (offset : AInt) (type : String)
 /-- In range, `read_u16_le` never halts and is `b0 + 256 * b1`. -/
 theorem read_u16_le_in_range (data : Bytes) (offset : AInt)
     (h0 : 0 ≤ offset.bits.toInt) (h2 : offset.bits.toInt + 2 ≤ data.data.size) :
-    read_u16_le data offset = pure (.ok ⟨BitVec.ofNat 64
-      ((data.data[offset.bits.toNat]!).toNat +
-        256 * (data.data[offset.bits.toNat + 1]!).toNat)⟩) :=
-  load16_le_in_range data offset "u16" h0 h2
+    read_u16_le data offset = pure (.ok ⟨BitVec.ofNat 16
+      (data.byte offset.bits.toNat + 256 * data.byte (offset.bits.toNat + 1))⟩) := by
+  rw [read_u16_le, load16_le_in_range data offset "u16" h0 h2]
+  simp only [pure_bind, AInt.wrap_uint16_ofNat]
 
-/-- In range, `read_u16_le` is `ok` of `b0 + 256 * b1` as an `Int`. -/
-theorem read_u16_le_toInt (data : Bytes) (offset : AInt)
+/-- In range, `read_u16_le` is `ok` of the `UInt16` `b0 + 256 * b1`. -/
+theorem read_u16_le_toNat (data : Bytes) (offset : AInt)
     (h0 : 0 ≤ offset.bits.toInt) (h2 : offset.bits.toInt + 2 ≤ data.data.size) :
     ∃ c, read_u16_le data offset = pure (.ok c) ∧
-      c.bits.toInt = data.byte offset.bits.toNat + 256 * data.byte (offset.bits.toNat + 1) := by
+      c.bits.toNat = data.byte offset.bits.toNat + 256 * data.byte (offset.bits.toNat + 1) := by
   have := Bytes.byte_lt data offset.bits.toNat
   have := Bytes.byte_lt data (offset.bits.toNat + 1)
-  refine ⟨_, load16_le_in_range data offset "u16" h0 h2, ?_⟩
-  rw [AInt.toInt_ofNat_of_lt (by omega)]
-  omega
+  exact ⟨_, read_u16_le_in_range data offset h0 h2, AInt.toNat_ofNat_width (by omega)⟩
 
 /-- Out of range, `read_u16_le` never halts and gives the documented error:
 a negative offset, or one where two bytes do not fit (up to `Int.MAX`). -/
@@ -136,15 +134,15 @@ theorem read_u16_le_out_of_range (data : Bytes) (offset : AInt)
 /-! ## The cases compared with agentica
 
 `Binary.read_u16_le` on the bytes `[1, 2, 255]` printed these results (agentica
-0.31.1, by hand); the kernel checks the translation gives the same. -/
+0.41.0, by hand); the kernel checks the translation gives the same. -/
 
 example : read_u16_le Bytes.sample (AInt.ofInt (-1)) =
     pure (.error { kind := "argument", message := (
       "u16 at offset -1 is outside bytes of length 3") }) := rfl
 
-example : read_u16_le Bytes.sample (AInt.ofInt 0) = pure (.ok (AInt.ofInt 513)) := rfl
+example : read_u16_le Bytes.sample (AInt.ofInt 0) = pure (.ok (AUInt16.ofInt 513)) := rfl
 
-example : read_u16_le Bytes.sample (AInt.ofInt 1) = pure (.ok (AInt.ofInt 65282)) := rfl
+example : read_u16_le Bytes.sample (AInt.ofInt 1) = pure (.ok (AUInt16.ofInt 65282)) := rfl
 
 example : read_u16_le Bytes.sample (AInt.ofInt 2) =
     pure (.error { kind := "argument", message := (

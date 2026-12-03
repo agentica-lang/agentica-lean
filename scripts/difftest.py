@@ -30,7 +30,9 @@ FUNCTIONS = {
     "read_i32_be", "read_i64_be", "read_frame_length", "neg", "from_list", "unwrap", "plus",
     "write_u8", "write_i8", "write_u16_be", "write_u16_le", "write_i16_be", "write_i16_le", "write_u32_be",
     "write_u32_le", "write_i32_be", "write_i32_le", "write_u64_be", "write_u64_le", "write_i64_be", "write_i64_le",
-    "frame",
+    "frame", "wrap_uint8", "wrap_uint16", "wrap_uint32", "wrap_uint64", "wrap_int8", "wrap_int16",
+    "wrap_int32", "uint8_to_i", "uint16_to_i", "uint32_to_i", "int8_to_i", "int16_to_i", "int32_to_i",
+    "uint64_to_i", "uint64_bit_and", "uint64_shift_right",
 }
 MIN_CASES = 40
 
