@@ -44,6 +44,7 @@ ARITH = "Agentica.Prelude.Int.Arith"
 COMPARE = "Agentica.Prelude.Int.Compare"
 BITS = "Agentica.Prelude.Int.Bits"
 WRAP = "Agentica.Prelude.Int.Wrap"
+LIST = "Agentica.Prelude.List"
 TO_I = "Agentica.Prelude.Sized.ToI"
 BUILTINS = {
   "Int.shift_left": Builtin(lean: "Agentica.AInt.shift_left", halts: true, module: "Agentica.Prelude.Int.ShiftLeft"),
@@ -90,7 +91,14 @@ BUILTINS = {
   ),
   "UInt64.bit_and": Builtin(lean: "Agentica.AUInt64.bit_and", halts: false, module: "Agentica.Prelude.UInt64.Bits"),
   "UInt64.to_i!": Builtin(lean: "Agentica.AUInt64.to_i!", halts: true, module: "Agentica.Prelude.UInt64.ToI"),
+  "List.size": Builtin(lean: "Agentica.List.size", halts: false, module: LIST),
+  "List.append": Builtin(lean: "Agentica.List.append", halts: false, module: "Agentica.Prelude.List.Append"),
+  "List.set": Builtin(lean: "Agentica.List.set", halts: true, module: "Agentica.Prelude.List.Set"),
+  "List.reverse": Builtin(lean: "Agentica.List.reverse", halts: false, module: "Agentica.Prelude.List.Reverse"),
+  "List.include?": Builtin(lean: "Agentica.List.include?", halts: false, module: "Agentica.Prelude.List.Include"),
 }
+LIST_AT = Builtin(lean: "Agentica.List.at", halts: true, module: LIST)
+LIST_PLUS = Builtin(lean: "Agentica.List.plus", halts: false, module: "Agentica.Prelude.List.Plus")
 # The sized integer types, by their Lean names (`Agentica/Prelude/Sized.lean`).
 SIZED = {
   "UInt8": "AUInt8",
@@ -142,7 +150,7 @@ struct Parts
 end
 
 # The lines of one function so far, at `indent`, with the next fresh name, the names it must not take, and the
-# prelude modules it uses. `terminal` is true when the last line leaves the function.
+# prelude modules it uses. `terminal` is true when the last line leaves the function (or, in a loop, its pass).
 struct Gen
   lines: List[String]
   indent: Int
@@ -151,6 +159,7 @@ struct Gen
   modules: Set[String]
   terminal: Bool
   namespace: String
+  mutable: Set[String]
 end
 
 struct Arguments
@@ -224,7 +233,22 @@ def function_text(functions: Map[String, Analysis.Body], body: Analysis.Body, na
   params = try parameters(body)
   result = try lean_type(body.result, body.name)
   taken = Set.new(names(body) + functions.keys)
-  start = Gen(lines: [], indent: 2, next: 1, taken: taken, modules: Set.new([]), terminal: false, namespace: namespace)
+  start = Gen(
+    lines: [],
+    indent: 2,
+    next: 1,
+    taken: taken,
+    modules: Set.new([]),
+    terminal: false,
+    namespace: namespace,
+    mutable: Set.new(rebound(body.body)),
+  )
+
+  for p in body.params
+    if start.mutable.include?(p.name)
+      start = emit(start, "let mut #{ident(p.name)} := #{ident(p.name)}")
+    end
+  end
 
   gen = try block(functions, start, body.body, true)
   if !gen.terminal
@@ -301,8 +325,16 @@ def names(body: Analysis.Body) -> List[String] = body.params.map { |p| p.name } 
 
 def node_names(nodes: List[Analysis.Node]) -> List[String]
   nodes.reduce([]) do |found: List[String], node|
-    own = choose(node.kind == "let" or node.kind == "bind", [node.text], [])
+    own = choose(node.kind == "let" or node.kind == "bind" or node.kind == "for", [node.text], [])
     found + own + node_names(node.children)
+  end
+end
+
+# The locals that get a new value somewhere: they are `let mut` in Lean.
+def rebound(nodes: List[Analysis.Node]) -> List[String]
+  nodes.reduce([]) do |found: List[String], node|
+    own = choose(node.kind == "let" and !node.new, [node.text], [])
+    found + own + rebound(node.children)
   end
 end
 
@@ -340,24 +372,76 @@ def statement(functions: Map[String, Analysis.Body], gen: Gen, node: Analysis.No
     "try" -> try_statement(functions, gen, node)
     "return" -> return_statement(functions, gen, node, last)
     "if" -> if_statement(functions, gen, node.children)
-    "call", "op", "neg" ->
+    "for" -> for_statement(functions, gen, node)
+    "next" -> ok(emit(gen, "continue").with(terminal: true))
+    "break" -> ok(emit(gen, "break").with(terminal: true))
+    "call", "op", "neg", "index" ->
       parts = try value(functions, gen, node)
       return error(refuse(node, "a pure value as a statement")) if !parts.halts
+      return ok(emit(parts.gen, parts.text)) if node.type.name == "Void"
 
-      ok(emit(parts.gen, parts.text))
+      ok(emit(parts.gen, "let _ ← #{parts.text}"))
     _ -> error(refuse(node, "the statement #{node.kind}"))
   end
 end
 
+# `x = value`: a new local is `let` (`let mut` when it gets a new value later), a new value for one is `x := value`.
 def bind(functions: Map[String, Analysis.Body], gen: Gen, node: Analysis.Node, name: String) -> Result[Gen]
-  return error(refuse(node, "a new value for #{node.text}")) if node.kind == "let" and !node.new
+  again = node.kind == "let" and !node.new
+  head = choose(
+    again,
+    name,
+    choose(gen.mutable.include?(node.text) and node.kind == "let", "let mut #{name}", "let #{name}"),
+  )
 
   child = node.children[0]
-  return match_try(functions, gen, child, "| .ok #{name} =>", true) if child.kind == "try"
+  if child.kind == "try"
+    return match_try(functions, gen, child, "| .ok #{name} =>", true) if !again and !gen.mutable.include?(node.text)
+
+    t = fresh(gen)
+    g = try match_try(functions, t.gen, child, "| .ok #{t.text} =>", true)
+    return ok(emit(g, "#{head} := #{t.text}"))
+  end
 
   parts = try value(functions, gen, child)
   arrow = choose(parts.halts, "←", ":=")
-  ok(emit(parts.gen, "let #{name} #{arrow} #{parts.text}"))
+  ok(emit(parts.gen, "#{head} #{arrow} #{parts.text}"))
+end
+
+# `for x in xs` over a List, or `for i in a...b` (and `a..b`) over a range of Ints: a Lean `for` over a List, which
+# ends without fuel. The VM reads the list or the two ends once, before the first pass (`lower_for`,
+# `lower_range_for`); `Agentica.Range` lists the values of a range as the VM counts them.
+def for_statement(functions: Map[String, Analysis.Body], gen: Gen, node: Analysis.Node) -> Result[Gen]
+  iterable = node.children[0]
+  g = gen
+  source = ""
+  if iterable.kind == "range"
+    first = try expr(functions, g, iterable.children[0], false)
+    last = try expr(functions, first.gen, iterable.children[1], false)
+    g = last.gen.with(modules: last.gen.modules.add("Agentica.Prelude.Range"))
+    range = choose(iterable.text == "...", "Agentica.Range.exclusive", "Agentica.Range.inclusive")
+    source = "#{range} #{arg(first)} #{arg(last)}"
+  else
+    return error(refuse(iterable, "a for over #{iterable.type.name}")) if iterable.type.name != "List"
+
+    items = try expr(functions, g, iterable, false)
+    g = items.gen
+    source = items.text
+  end
+
+  inner = g.with(lines: [], indent: g.indent + 2)
+  body = try block(functions, inner, node.children[1].children, false)
+  # A do block cannot end with a `let` or an empty match arm.
+  last = ""
+  if !body.lines.empty?
+    last = body.lines.last.strip
+  end
+  if !body.terminal and (last == "" or last.start_with?("let ") or last.end_with?("=>"))
+    body = emit(body, "Pure.pure ()")
+  end
+
+  lines = emit(g, "for #{ident(node.text)} in #{source} do").lines + body.lines
+  ok(g.with(lines: lines, next: body.next, taken: body.taken, modules: body.modules, terminal: false))
 end
 
 def try_statement(functions: Map[String, Analysis.Body], gen: Gen, node: Analysis.Node) -> Result[Gen]
@@ -435,7 +519,8 @@ end
 
 # A call or an operator, not yet bound, or any other expression as a term.
 def value(functions: Map[String, Analysis.Body], gen: Gen, node: Analysis.Node) -> Result[Parts]
-  return parts(functions, gen, node, true) if node.kind == "call" or node.kind == "op" or node.kind == "neg"
+  routed = node.kind == "call" or node.kind == "op" or node.kind == "neg" or node.kind == "index"
+  return parts(functions, gen, node, true) if routed
 
   term = try expr(functions, gen, node, true)
   ok(Parts(gen: term.gen, text: term.text, atom: term.atom, halts: false, hoisted: term.hoisted))
@@ -449,7 +534,7 @@ def expr(functions: Map[String, Analysis.Body], gen: Gen, node: Analysis.Node, t
     "string" -> ok(LeanTerm(gen: gen, text: lean_string(node.text), atom: true, hoisted: false))
     "bool" -> ok(LeanTerm(gen: gen, text: node.text, atom: true, hoisted: false))
     "local" -> ok(LeanTerm(gen: gen, text: ident(node.text), atom: true, hoisted: false))
-    "call", "op", "neg" ->
+    "call", "op", "neg", "index" ->
       p = try parts(functions, gen, node, top)
       if p.halts
         name = fresh(p.gen)
@@ -467,6 +552,10 @@ def expr(functions: Map[String, Analysis.Body], gen: Gen, node: Analysis.Node, t
       ok(LeanTerm(gen: t.gen, text: "(!#{arg(t)})", atom: true, hoisted: t.hoisted))
     "interpolation" -> interpolation(functions, gen, node)
     "list" ->
+      if node.children.empty?
+        return ok(LeanTerm(gen: gen, text: "([] : #{try lean_type(node.type, "a list")})", atom: true, hoisted: false))
+      end
+
       a = try arguments(functions, gen, node, [])
       ok(LeanTerm(gen: a.gen, text: "[#{a.texts.join(", ")}]", atom: true, hoisted: a.hoisted))
     "try" ->
@@ -537,6 +626,11 @@ end
 # A call or an operator: its target, and its arguments as terms.
 def parts(functions: Map[String, Analysis.Body], gen: Gen, node: Analysis.Node, top: Bool) -> Result[Parts]
   return operator(functions, gen, node) if node.kind == "neg" or node.kind == "op"
+  if node.kind == "index"
+    return error(refuse(node, "an index of #{node.children[0].type.name}")) if node.children[0].type.name != "List"
+
+    return builtin_call(functions, gen, node, LIST_AT)
+  end
   case node.target
     "ok" -> result_call(functions, gen, node, top)
     "error" -> error_call(functions, gen, node, top)
@@ -547,6 +641,10 @@ def parts(functions: Map[String, Analysis.Body], gen: Gen, node: Analysis.Node, 
         return ok(Parts(gen: a.gen, text: text, atom: a.texts.empty?, halts: true, hoisted: a.hoisted))
       end
       return error(refuse(node, "the builtin #{node.target}")) if !BUILTINS.key?(node.target)
+      if node.target == "List.include?"
+        item = node.children[0].type.args[0].name
+        return error(refuse(node, "include? on a List[#{item}]")) if item != "Int"
+      end
 
       builtin_call(functions, gen, node, BUILTINS[node.target])
   end
@@ -562,6 +660,7 @@ def operator(functions: Map[String, Analysis.Body], gen: Gen, node: Analysis.Nod
   end
   if node.kind == "op"
     return builtin_call(functions, gen, node, BYTES_PLUS) if operand == "Bytes" and node.text == "+"
+    return builtin_call(functions, gen, node, LIST_PLUS) if operand == "List" and node.text == "+"
 
     known = operand == "Int" and OPERATORS.key?(node.text)
     return error(refuse(node, "the operator #{node.text} on #{operand}")) if !known
