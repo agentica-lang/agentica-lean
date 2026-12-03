@@ -68,6 +68,17 @@ theorem add_ofNat {m n : Nat} (h : m + n < 2 ^ 63) :
   rw [hc, ext_toInt (a := c) (b := ofInt (m + n : Nat))
     (by rw [hv, em, en, ofInt_toInt h]; push_cast; rfl)]
 
+/-- On `Int`s that are not negative, `m - n` with `n ≤ m` is the difference
+of naturals. -/
+theorem sub_ofNat {m n : Nat} (hm : m < 2 ^ 63) (h : n ≤ m) :
+    AInt.sub (ofInt m) (ofInt n) = pure (ofInt (m - n : Nat)) := by
+  have em := ofInt_toInt hm
+  have en := ofInt_toInt (n := n) (by omega)
+  obtain ⟨c, hc, hv⟩ := sub_ok (ofInt m) (ofInt n) (by rw [em, en]; omega)
+    (by rw [em, en]; omega)
+  rw [hc, ext_toInt (a := c) (b := ofInt (m - n : Nat))
+    (by rw [hv, em, en, ofInt_toInt (by omega)]; omega)]
+
 /-! Edge cases, checked by the kernel (`rfl`). -/
 
 example : AInt.add (ofInt 9223372036854775807) (ofInt 1) = .error .integerOverflow := rfl

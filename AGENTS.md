@@ -39,7 +39,8 @@ Agentica/        the checked Lean code: Prelude/ (the model of the VM),
   Ml/Tensor/ShapeRules/Proofs/  each translated function equals its hand
                  model, by hand
   Model/         hand models of ml's shape math, with their theorems:
-                 Offset (row-major offset) and Gqa (the GQA fold) on Nat,
+                 Offset (row-major offset), Gqa (the GQA fold) and
+                 Broadcast (the broadcast rule) on Nat,
                  Matmul (dot_general over any element type, the matmul
                  shapes)
   Std/Binary/Proofs/  theorems about the generated code, by hand
