@@ -6,13 +6,18 @@ import Agentica.Prelude.Int
 import Agentica.Prelude.Int.Arith
 import Agentica.Prelude.Int.Bits
 import Agentica.Prelude.Int.Compare
-import Agentica.Prelude.Int.Neg
 import Agentica.Prelude.Int.ShiftLeft
 import Agentica.Prelude.Int.ShiftRight
+import Agentica.Prelude.Int.Wrap
 import Agentica.Prelude.Result
 import Agentica.Prelude.Result.Unwrap
 import Agentica.Prelude.RuntimeError
+import Agentica.Prelude.Sized
+import Agentica.Prelude.Sized.ToI
 import Agentica.Prelude.String.FromInt
+import Agentica.Prelude.UInt64.Bits
+import Agentica.Prelude.UInt64.ShiftRight
+import Agentica.Prelude.UInt64.ToI
 
 /-!
 # `std/binary`, translated
@@ -38,21 +43,17 @@ def load8 (data : Bytes) (offset : AInt) (type : String) : M (Result AInt) := do
   let a ← Agentica.Bytes.at data offset
   return .ok a
 
-def read_u8 (data : Bytes) (offset : AInt) : M (Result AInt) :=
-  Agentica.Std.Binary.load8 data offset "u8"
+def read_u8 (data : Bytes) (offset : AInt) : M (Result AUInt8) := do
+  match ← Agentica.Std.Binary.load8 data offset "u8" with
+  | .error e => return .error e
+  | .ok value =>
+    return .ok (Agentica.AInt.wrap_uint8 value)
 
-def extend (value bits : AInt) : M AInt := do
-  let t1 ← Agentica.AInt.sub (Agentica.AInt.ofInt 64) bits
-  let t2 ← Agentica.AInt.shift_left value t1
-  let t3 ← Agentica.AInt.sub (Agentica.AInt.ofInt 64) bits
-  Agentica.AInt.shift_right t2 t3
-
-def read_i8 (data : Bytes) (offset : AInt) : M (Result AInt) := do
+def read_i8 (data : Bytes) (offset : AInt) : M (Result AInt8) := do
   match ← Agentica.Std.Binary.load8 data offset "i8" with
   | .error e => return .error e
   | .ok value =>
-    let t1 ← Agentica.Std.Binary.extend value (Agentica.AInt.ofInt 8)
-    return .ok t1
+    return .ok (Agentica.AInt.wrap_int8 value)
 
 def load16_be (data : Bytes) (offset : AInt) (type : String) : M (Result AInt) := do
   match ← Agentica.Std.Binary.window data offset (Agentica.AInt.ofInt 2) type with
@@ -64,8 +65,11 @@ def load16_be (data : Bytes) (offset : AInt) (type : String) : M (Result AInt) :
   let t2 ← Agentica.AInt.shift_left a (Agentica.AInt.ofInt 8)
   return .ok (Agentica.AInt.bit_or t2 b)
 
-def read_u16_be (data : Bytes) (offset : AInt) : M (Result AInt) :=
-  Agentica.Std.Binary.load16_be data offset "u16"
+def read_u16_be (data : Bytes) (offset : AInt) : M (Result AUInt16) := do
+  match ← Agentica.Std.Binary.load16_be data offset "u16" with
+  | .error e => return .error e
+  | .ok value =>
+    return .ok (Agentica.AInt.wrap_uint16 value)
 
 def load16_le (data : Bytes) (offset : AInt) (type : String) : M (Result AInt) := do
   match ← Agentica.Std.Binary.window data offset (Agentica.AInt.ofInt 2) type with
@@ -77,22 +81,23 @@ def load16_le (data : Bytes) (offset : AInt) (type : String) : M (Result AInt) :
   let t2 ← Agentica.AInt.shift_left b (Agentica.AInt.ofInt 8)
   return .ok (Agentica.AInt.bit_or t2 a)
 
-def read_u16_le (data : Bytes) (offset : AInt) : M (Result AInt) :=
-  Agentica.Std.Binary.load16_le data offset "u16"
+def read_u16_le (data : Bytes) (offset : AInt) : M (Result AUInt16) := do
+  match ← Agentica.Std.Binary.load16_le data offset "u16" with
+  | .error e => return .error e
+  | .ok value =>
+    return .ok (Agentica.AInt.wrap_uint16 value)
 
-def read_i16_be (data : Bytes) (offset : AInt) : M (Result AInt) := do
+def read_i16_be (data : Bytes) (offset : AInt) : M (Result AInt16) := do
   match ← Agentica.Std.Binary.load16_be data offset "i16" with
   | .error e => return .error e
   | .ok value =>
-    let t1 ← Agentica.Std.Binary.extend value (Agentica.AInt.ofInt 16)
-    return .ok t1
+    return .ok (Agentica.AInt.wrap_int16 value)
 
-def read_i16_le (data : Bytes) (offset : AInt) : M (Result AInt) := do
+def read_i16_le (data : Bytes) (offset : AInt) : M (Result AInt16) := do
   match ← Agentica.Std.Binary.load16_le data offset "i16" with
   | .error e => return .error e
   | .ok value =>
-    let t1 ← Agentica.Std.Binary.extend value (Agentica.AInt.ofInt 16)
-    return .ok t1
+    return .ok (Agentica.AInt.wrap_int16 value)
 
 def load32_be (data : Bytes) (offset : AInt) (type : String) : M (Result AInt) := do
   match ← Agentica.Std.Binary.window data offset (Agentica.AInt.ofInt 4) type with
@@ -112,8 +117,11 @@ def load32_be (data : Bytes) (offset : AInt) (type : String) : M (Result AInt) :
   let t8 := Agentica.AInt.bit_or t6 t7
   return .ok (Agentica.AInt.bit_or t8 d)
 
-def read_u32_be (data : Bytes) (offset : AInt) : M (Result AInt) :=
-  Agentica.Std.Binary.load32_be data offset "u32"
+def read_u32_be (data : Bytes) (offset : AInt) : M (Result AUInt32) := do
+  match ← Agentica.Std.Binary.load32_be data offset "u32" with
+  | .error e => return .error e
+  | .ok value =>
+    return .ok (Agentica.AInt.wrap_uint32 value)
 
 def load32_le (data : Bytes) (offset : AInt) (type : String) : M (Result AInt) := do
   match ← Agentica.Std.Binary.window data offset (Agentica.AInt.ofInt 4) type with
@@ -133,22 +141,23 @@ def load32_le (data : Bytes) (offset : AInt) (type : String) : M (Result AInt) :
   let t8 := Agentica.AInt.bit_or t6 t7
   return .ok (Agentica.AInt.bit_or t8 a)
 
-def read_u32_le (data : Bytes) (offset : AInt) : M (Result AInt) :=
-  Agentica.Std.Binary.load32_le data offset "u32"
+def read_u32_le (data : Bytes) (offset : AInt) : M (Result AUInt32) := do
+  match ← Agentica.Std.Binary.load32_le data offset "u32" with
+  | .error e => return .error e
+  | .ok value =>
+    return .ok (Agentica.AInt.wrap_uint32 value)
 
-def read_i32_be (data : Bytes) (offset : AInt) : M (Result AInt) := do
+def read_i32_be (data : Bytes) (offset : AInt) : M (Result AInt32) := do
   match ← Agentica.Std.Binary.load32_be data offset "i32" with
   | .error e => return .error e
   | .ok value =>
-    let t1 ← Agentica.Std.Binary.extend value (Agentica.AInt.ofInt 32)
-    return .ok t1
+    return .ok (Agentica.AInt.wrap_int32 value)
 
-def read_i32_le (data : Bytes) (offset : AInt) : M (Result AInt) := do
+def read_i32_le (data : Bytes) (offset : AInt) : M (Result AInt32) := do
   match ← Agentica.Std.Binary.load32_le data offset "i32" with
   | .error e => return .error e
   | .ok value =>
-    let t1 ← Agentica.Std.Binary.extend value (Agentica.AInt.ofInt 32)
-    return .ok t1
+    return .ok (Agentica.AInt.wrap_int32 value)
 
 def load64_be (data : Bytes) (offset : AInt) (type : String) : M (Result AInt) := do
   match ← Agentica.Std.Binary.window data offset (Agentica.AInt.ofInt 8) type with
@@ -184,16 +193,11 @@ def load64_be (data : Bytes) (offset : AInt) (type : String) : M (Result AInt) :
   let t18 ← Agentica.AInt.shift_left high (Agentica.AInt.ofInt 32)
   return .ok (Agentica.AInt.bit_or t18 low)
 
-def unsigned64 (value offset : AInt) : M (Result AInt) := do
-  if Agentica.AInt.lt value (Agentica.AInt.ofInt 0) then
-    return .error { kind := "number.range", message := "u64 at offset " ++ Agentica.String.from_int offset ++ " does not fit in Int" }
-  return .ok value
-
-def read_u64_be (data : Bytes) (offset : AInt) : M (Result AInt) := do
+def read_u64_be (data : Bytes) (offset : AInt) : M (Result AUInt64) := do
   match ← Agentica.Std.Binary.load64_be data offset "u64" with
   | .error e => return .error e
   | .ok value =>
-    Agentica.Std.Binary.unsigned64 value offset
+    return .ok (Agentica.AInt.wrap_uint64 value)
 
 def load64_le (data : Bytes) (offset : AInt) (type : String) : M (Result AInt) := do
   match ← Agentica.Std.Binary.window data offset (Agentica.AInt.ofInt 8) type with
@@ -229,11 +233,11 @@ def load64_le (data : Bytes) (offset : AInt) (type : String) : M (Result AInt) :
   let t18 ← Agentica.AInt.shift_left high (Agentica.AInt.ofInt 32)
   return .ok (Agentica.AInt.bit_or t18 low)
 
-def read_u64_le (data : Bytes) (offset : AInt) : M (Result AInt) := do
+def read_u64_le (data : Bytes) (offset : AInt) : M (Result AUInt64) := do
   match ← Agentica.Std.Binary.load64_le data offset "u64" with
   | .error e => return .error e
   | .ok value =>
-    Agentica.Std.Binary.unsigned64 value offset
+    return .ok (Agentica.AInt.wrap_uint64 value)
 
 def read_i64_be (data : Bytes) (offset : AInt) : M (Result AInt) :=
   Agentica.Std.Binary.load64_be data offset "i64"
@@ -251,68 +255,36 @@ def read_frame_length (data : Bytes) (offset max : AInt) : M (Result AInt) := do
       return .error { kind := "binary.too_large", message := "frame length " ++ Agentica.String.from_int length ++ " is above the limit " ++ Agentica.String.from_int max }
     return .ok length
 
-def fits (value low high : AInt) (type : String) : M (Result Unit) := do
-  if (if Agentica.AInt.lt value low then true else Agentica.AInt.gt value high) then
-    return .error { kind := "argument", message := "value " ++ Agentica.String.from_int value ++ " does not fit in " ++ type }
-  return .ok ()
-
 def pack (items : List AInt) : M Bytes :=
   Agentica.Result.unwrap! (Agentica.Bytes.from_list items)
 
-def write_u8 (value : AInt) : M (Result Bytes) := do
-  match ← Agentica.Std.Binary.fits value (Agentica.AInt.ofInt 0) (Agentica.AInt.ofInt 255) "u8" with
-  | .error e => return .error e
-  | .ok _ => Pure.pure ()
-  let t1 ← Agentica.Std.Binary.pack [value]
-  return .ok t1
+def write_u8 (value : AUInt8) : M Bytes :=
+  Agentica.Std.Binary.pack [(Agentica.AUInt8.to_i value)]
 
-def write_i8 (value : AInt) : M (Result Bytes) := do
-  let t1 ← Agentica.AInt.neg (Agentica.AInt.ofInt 128)
-  match ← Agentica.Std.Binary.fits value t1 (Agentica.AInt.ofInt 127) "i8" with
-  | .error e => return .error e
-  | .ok _ => Pure.pure ()
-  let t2 ← Agentica.Std.Binary.pack [(Agentica.AInt.bit_and value (Agentica.AInt.ofInt 255))]
-  return .ok t2
+def write_i8 (value : AInt8) : M Bytes :=
+  Agentica.Std.Binary.pack [(Agentica.AInt.bit_and (Agentica.AInt8.to_i value) (Agentica.AInt.ofInt 255))]
 
 def bytes2_be (value : AInt) : M Bytes := do
   let t1 ← Agentica.AInt.shift_right value (Agentica.AInt.ofInt 8)
   let t2 := Agentica.AInt.bit_and t1 (Agentica.AInt.ofInt 255)
   Agentica.Std.Binary.pack [t2, (Agentica.AInt.bit_and value (Agentica.AInt.ofInt 255))]
 
-def write_u16_be (value : AInt) : M (Result Bytes) := do
-  match ← Agentica.Std.Binary.fits value (Agentica.AInt.ofInt 0) (Agentica.AInt.ofInt 65535) "u16" with
-  | .error e => return .error e
-  | .ok _ => Pure.pure ()
-  let t1 ← Agentica.Std.Binary.bytes2_be value
-  return .ok t1
+def write_u16_be (value : AUInt16) : M Bytes :=
+  Agentica.Std.Binary.bytes2_be (Agentica.AUInt16.to_i value)
 
 def bytes2_le (value : AInt) : M Bytes := do
   let t1 ← Agentica.AInt.shift_right value (Agentica.AInt.ofInt 8)
   let t2 := Agentica.AInt.bit_and t1 (Agentica.AInt.ofInt 255)
   Agentica.Std.Binary.pack [(Agentica.AInt.bit_and value (Agentica.AInt.ofInt 255)), t2]
 
-def write_u16_le (value : AInt) : M (Result Bytes) := do
-  match ← Agentica.Std.Binary.fits value (Agentica.AInt.ofInt 0) (Agentica.AInt.ofInt 65535) "u16" with
-  | .error e => return .error e
-  | .ok _ => Pure.pure ()
-  let t1 ← Agentica.Std.Binary.bytes2_le value
-  return .ok t1
+def write_u16_le (value : AUInt16) : M Bytes :=
+  Agentica.Std.Binary.bytes2_le (Agentica.AUInt16.to_i value)
 
-def write_i16_be (value : AInt) : M (Result Bytes) := do
-  let t1 ← Agentica.AInt.neg (Agentica.AInt.ofInt 32768)
-  match ← Agentica.Std.Binary.fits value t1 (Agentica.AInt.ofInt 32767) "i16" with
-  | .error e => return .error e
-  | .ok _ => Pure.pure ()
-  let t2 ← Agentica.Std.Binary.bytes2_be value
-  return .ok t2
+def write_i16_be (value : AInt16) : M Bytes :=
+  Agentica.Std.Binary.bytes2_be (Agentica.AInt16.to_i value)
 
-def write_i16_le (value : AInt) : M (Result Bytes) := do
-  let t1 ← Agentica.AInt.neg (Agentica.AInt.ofInt 32768)
-  match ← Agentica.Std.Binary.fits value t1 (Agentica.AInt.ofInt 32767) "i16" with
-  | .error e => return .error e
-  | .ok _ => Pure.pure ()
-  let t2 ← Agentica.Std.Binary.bytes2_le value
-  return .ok t2
+def write_i16_le (value : AInt16) : M Bytes :=
+  Agentica.Std.Binary.bytes2_le (Agentica.AInt16.to_i value)
 
 def bytes4_be (value : AInt) : M Bytes := do
   let t1 ← Agentica.AInt.shift_right value (Agentica.AInt.ofInt 24)
@@ -323,12 +295,8 @@ def bytes4_be (value : AInt) : M Bytes := do
   let t6 := Agentica.AInt.bit_and t5 (Agentica.AInt.ofInt 255)
   Agentica.Std.Binary.pack [t2, t4, t6, (Agentica.AInt.bit_and value (Agentica.AInt.ofInt 255))]
 
-def write_u32_be (value : AInt) : M (Result Bytes) := do
-  match ← Agentica.Std.Binary.fits value (Agentica.AInt.ofInt 0) (Agentica.AInt.ofInt 4294967295) "u32" with
-  | .error e => return .error e
-  | .ok _ => Pure.pure ()
-  let t1 ← Agentica.Std.Binary.bytes4_be value
-  return .ok t1
+def write_u32_be (value : AUInt32) : M Bytes :=
+  Agentica.Std.Binary.bytes4_be (Agentica.AUInt32.to_i value)
 
 def bytes4_le (value : AInt) : M Bytes := do
   let t1 ← Agentica.AInt.shift_right value (Agentica.AInt.ofInt 8)
@@ -339,82 +307,74 @@ def bytes4_le (value : AInt) : M Bytes := do
   let t6 := Agentica.AInt.bit_and t5 (Agentica.AInt.ofInt 255)
   Agentica.Std.Binary.pack [(Agentica.AInt.bit_and value (Agentica.AInt.ofInt 255)), t2, t4, t6]
 
-def write_u32_le (value : AInt) : M (Result Bytes) := do
-  match ← Agentica.Std.Binary.fits value (Agentica.AInt.ofInt 0) (Agentica.AInt.ofInt 4294967295) "u32" with
-  | .error e => return .error e
-  | .ok _ => Pure.pure ()
-  let t1 ← Agentica.Std.Binary.bytes4_le value
-  return .ok t1
+def write_u32_le (value : AUInt32) : M Bytes :=
+  Agentica.Std.Binary.bytes4_le (Agentica.AUInt32.to_i value)
 
-def write_i32_be (value : AInt) : M (Result Bytes) := do
-  let t1 ← Agentica.AInt.neg (Agentica.AInt.ofInt 2147483648)
-  match ← Agentica.Std.Binary.fits value t1 (Agentica.AInt.ofInt 2147483647) "i32" with
-  | .error e => return .error e
-  | .ok _ => Pure.pure ()
-  let t2 ← Agentica.Std.Binary.bytes4_be value
-  return .ok t2
+def write_i32_be (value : AInt32) : M Bytes :=
+  Agentica.Std.Binary.bytes4_be (Agentica.AInt32.to_i value)
 
-def write_i32_le (value : AInt) : M (Result Bytes) := do
-  let t1 ← Agentica.AInt.neg (Agentica.AInt.ofInt 2147483648)
-  match ← Agentica.Std.Binary.fits value t1 (Agentica.AInt.ofInt 2147483647) "i32" with
-  | .error e => return .error e
-  | .ok _ => Pure.pure ()
-  let t2 ← Agentica.Std.Binary.bytes4_le value
-  return .ok t2
+def write_i32_le (value : AInt32) : M Bytes :=
+  Agentica.Std.Binary.bytes4_le (Agentica.AInt32.to_i value)
 
-def bytes8_be (value : AInt) : M Bytes := do
-  let t1 ← Agentica.AInt.shift_right value (Agentica.AInt.ofInt 56)
-  let t2 := Agentica.AInt.bit_and t1 (Agentica.AInt.ofInt 255)
-  let t3 ← Agentica.AInt.shift_right value (Agentica.AInt.ofInt 48)
-  let t4 := Agentica.AInt.bit_and t3 (Agentica.AInt.ofInt 255)
-  let t5 ← Agentica.AInt.shift_right value (Agentica.AInt.ofInt 40)
-  let t6 := Agentica.AInt.bit_and t5 (Agentica.AInt.ofInt 255)
-  let t7 ← Agentica.AInt.shift_right value (Agentica.AInt.ofInt 32)
-  let t8 := Agentica.AInt.bit_and t7 (Agentica.AInt.ofInt 255)
-  let t9 ← Agentica.AInt.shift_right value (Agentica.AInt.ofInt 24)
-  let t10 := Agentica.AInt.bit_and t9 (Agentica.AInt.ofInt 255)
-  let t11 ← Agentica.AInt.shift_right value (Agentica.AInt.ofInt 16)
-  let t12 := Agentica.AInt.bit_and t11 (Agentica.AInt.ofInt 255)
-  let t13 ← Agentica.AInt.shift_right value (Agentica.AInt.ofInt 8)
-  let t14 := Agentica.AInt.bit_and t13 (Agentica.AInt.ofInt 255)
-  Agentica.Std.Binary.pack [t2, t4, t6, t8, t10, t12, t14, (Agentica.AInt.bit_and value (Agentica.AInt.ofInt 255))]
+def bytes8_be (value : AUInt64) : M Bytes := do
+  let t1 ← Agentica.AUInt64.shift_right value (Agentica.AInt.ofInt 56)
+  let t2 ← Agentica.AUInt64.to_i! t1
+  let t3 ← Agentica.AUInt64.shift_right value (Agentica.AInt.ofInt 48)
+  let t4 := Agentica.AUInt64.bit_and t3 (Agentica.AUInt64.ofInt 255)
+  let t5 ← Agentica.AUInt64.to_i! t4
+  let t6 ← Agentica.AUInt64.shift_right value (Agentica.AInt.ofInt 40)
+  let t7 := Agentica.AUInt64.bit_and t6 (Agentica.AUInt64.ofInt 255)
+  let t8 ← Agentica.AUInt64.to_i! t7
+  let t9 ← Agentica.AUInt64.shift_right value (Agentica.AInt.ofInt 32)
+  let t10 := Agentica.AUInt64.bit_and t9 (Agentica.AUInt64.ofInt 255)
+  let t11 ← Agentica.AUInt64.to_i! t10
+  let t12 ← Agentica.AUInt64.shift_right value (Agentica.AInt.ofInt 24)
+  let t13 := Agentica.AUInt64.bit_and t12 (Agentica.AUInt64.ofInt 255)
+  let t14 ← Agentica.AUInt64.to_i! t13
+  let t15 ← Agentica.AUInt64.shift_right value (Agentica.AInt.ofInt 16)
+  let t16 := Agentica.AUInt64.bit_and t15 (Agentica.AUInt64.ofInt 255)
+  let t17 ← Agentica.AUInt64.to_i! t16
+  let t18 ← Agentica.AUInt64.shift_right value (Agentica.AInt.ofInt 8)
+  let t19 := Agentica.AUInt64.bit_and t18 (Agentica.AUInt64.ofInt 255)
+  let t20 ← Agentica.AUInt64.to_i! t19
+  let t21 ← Agentica.AUInt64.to_i! (Agentica.AUInt64.bit_and value (Agentica.AUInt64.ofInt 255))
+  Agentica.Std.Binary.pack [t2, t5, t8, t11, t14, t17, t20, t21]
 
-def write_u64_be (value : AInt) : M (Result Bytes) := do
-  match ← Agentica.Std.Binary.fits value (Agentica.AInt.ofInt 0) (Agentica.AInt.ofInt 9223372036854775807) "u64" with
-  | .error e => return .error e
-  | .ok _ => Pure.pure ()
-  let t1 ← Agentica.Std.Binary.bytes8_be value
-  return .ok t1
-
-def bytes8_le (value : AInt) : M Bytes := do
-  let t1 ← Agentica.AInt.shift_right value (Agentica.AInt.ofInt 8)
-  let t2 := Agentica.AInt.bit_and t1 (Agentica.AInt.ofInt 255)
-  let t3 ← Agentica.AInt.shift_right value (Agentica.AInt.ofInt 16)
-  let t4 := Agentica.AInt.bit_and t3 (Agentica.AInt.ofInt 255)
-  let t5 ← Agentica.AInt.shift_right value (Agentica.AInt.ofInt 24)
-  let t6 := Agentica.AInt.bit_and t5 (Agentica.AInt.ofInt 255)
-  let t7 ← Agentica.AInt.shift_right value (Agentica.AInt.ofInt 32)
-  let t8 := Agentica.AInt.bit_and t7 (Agentica.AInt.ofInt 255)
-  let t9 ← Agentica.AInt.shift_right value (Agentica.AInt.ofInt 40)
-  let t10 := Agentica.AInt.bit_and t9 (Agentica.AInt.ofInt 255)
-  let t11 ← Agentica.AInt.shift_right value (Agentica.AInt.ofInt 48)
-  let t12 := Agentica.AInt.bit_and t11 (Agentica.AInt.ofInt 255)
-  let t13 ← Agentica.AInt.shift_right value (Agentica.AInt.ofInt 56)
-  let t14 := Agentica.AInt.bit_and t13 (Agentica.AInt.ofInt 255)
-  Agentica.Std.Binary.pack [(Agentica.AInt.bit_and value (Agentica.AInt.ofInt 255)), t2, t4, t6, t8, t10, t12, t14]
-
-def write_u64_le (value : AInt) : M (Result Bytes) := do
-  match ← Agentica.Std.Binary.fits value (Agentica.AInt.ofInt 0) (Agentica.AInt.ofInt 9223372036854775807) "u64" with
-  | .error e => return .error e
-  | .ok _ => Pure.pure ()
-  let t1 ← Agentica.Std.Binary.bytes8_le value
-  return .ok t1
-
-def write_i64_be (value : AInt) : M Bytes :=
+def write_u64_be (value : AUInt64) : M Bytes :=
   Agentica.Std.Binary.bytes8_be value
 
-def write_i64_le (value : AInt) : M Bytes :=
+def bytes8_le (value : AUInt64) : M Bytes := do
+  let t1 ← Agentica.AUInt64.to_i! (Agentica.AUInt64.bit_and value (Agentica.AUInt64.ofInt 255))
+  let t2 ← Agentica.AUInt64.shift_right value (Agentica.AInt.ofInt 8)
+  let t3 := Agentica.AUInt64.bit_and t2 (Agentica.AUInt64.ofInt 255)
+  let t4 ← Agentica.AUInt64.to_i! t3
+  let t5 ← Agentica.AUInt64.shift_right value (Agentica.AInt.ofInt 16)
+  let t6 := Agentica.AUInt64.bit_and t5 (Agentica.AUInt64.ofInt 255)
+  let t7 ← Agentica.AUInt64.to_i! t6
+  let t8 ← Agentica.AUInt64.shift_right value (Agentica.AInt.ofInt 24)
+  let t9 := Agentica.AUInt64.bit_and t8 (Agentica.AUInt64.ofInt 255)
+  let t10 ← Agentica.AUInt64.to_i! t9
+  let t11 ← Agentica.AUInt64.shift_right value (Agentica.AInt.ofInt 32)
+  let t12 := Agentica.AUInt64.bit_and t11 (Agentica.AUInt64.ofInt 255)
+  let t13 ← Agentica.AUInt64.to_i! t12
+  let t14 ← Agentica.AUInt64.shift_right value (Agentica.AInt.ofInt 40)
+  let t15 := Agentica.AUInt64.bit_and t14 (Agentica.AUInt64.ofInt 255)
+  let t16 ← Agentica.AUInt64.to_i! t15
+  let t17 ← Agentica.AUInt64.shift_right value (Agentica.AInt.ofInt 48)
+  let t18 := Agentica.AUInt64.bit_and t17 (Agentica.AUInt64.ofInt 255)
+  let t19 ← Agentica.AUInt64.to_i! t18
+  let t20 ← Agentica.AUInt64.shift_right value (Agentica.AInt.ofInt 56)
+  let t21 ← Agentica.AUInt64.to_i! t20
+  Agentica.Std.Binary.pack [t1, t4, t7, t10, t13, t16, t19, t21]
+
+def write_u64_le (value : AUInt64) : M Bytes :=
   Agentica.Std.Binary.bytes8_le value
+
+def write_i64_be (value : AInt) : M Bytes :=
+  Agentica.Std.Binary.bytes8_be (Agentica.AInt.wrap_uint64 value)
+
+def write_i64_le (value : AInt) : M Bytes :=
+  Agentica.Std.Binary.bytes8_le (Agentica.AInt.wrap_uint64 value)
 
 def frame (payload : Bytes) : M (Result Bytes) := do
   if Agentica.AInt.gt (Agentica.Bytes.length payload) (Agentica.AInt.ofInt 4294967295) then

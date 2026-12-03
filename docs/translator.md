@@ -7,7 +7,7 @@ translation, and `Agentica/Std/Binary/Proofs/` holds the theorems.
 
 ## What agentica gives today
 
-Checked against agentica 0.32.0-alpha.2 (`stdlib/analysis.agc`,
+Checked against agentica 0.41.0 (`stdlib/analysis.agc`,
 `site/content/library/analysis.md`, the query commands of the CLI).
 
 - `std/analysis` answers `check`, `outline` (declarations and signatures),
@@ -31,11 +31,14 @@ Checked against agentica 0.32.0-alpha.2 (`stdlib/analysis.agc`,
 
 ## What the readers need
 
-The readers and their helpers (`window`, `load*`, `extend`, `unsigned64`)
-use:
+The readers, the writers and their helpers (`window`, `load*`, `bytes*`,
+`pack`) use:
 
 - `Int`: literals, `+`, `-` and unary `-` (they halt on overflow), `<` and
   `>`, `or`, and `shift_left`, `shift_right`, `bit_or`, `bit_and`;
+- the sized types (agentica 0.41.0): a reader wraps its value to its type
+  (`value.wrap_uint16`), a writer takes one and reads it back as an `Int`
+  (`value.to_i`); `UInt64` has its own `shift_right`, `bit_and` and `to_i!`;
 - `Bytes`: `data.size` (an alias of `Bytes.length`), `data[i]` (it halts
   outside the bytes), `+` and `Bytes.from_list`;
 - `List[Int]`: list literals;
@@ -94,7 +97,8 @@ What #1159 must give for step 1:
 all of it.
 
 - **Types.** `Int` is `AInt` (a structure around `BitVec 64`, with no
-  operators), `Bool` is `Bool`, `String` is `String`, `Bytes` is a structure
+  operators), the sized types are `AUInt8` ... `AUInt64` and `AInt8` ...
+  `AInt32` (their bits, read as unsigned or signed), `Bool` is `Bool`, `String` is `String`, `Bytes` is a structure
   around `Array UInt8` with a size below `2^63`, `Void` is `Unit`,
   `Optional[T]` is `Option`, and `Result[T]` is the prelude's `Result`: `ok`,
   or `error` with an `Error` (its kind and message). Structs and enums
@@ -114,7 +118,8 @@ all of it.
 - **`case`, `Result`, `try`.** `case` is `match`, with the same patterns.
   `try e` is `match ← e with | .error e => return .error e | .ok v => ...`.
   `return` is `return`.
-- **Literals.** `AInt.ofInt 2`; an interpolation is `++`, with
+- **Literals.** `AInt.ofInt 2`, or `AUInt64.ofInt 255` for a literal the
+  checker typed `UInt64`; an interpolation is `++`, with
   `String.from_int` for an `Int` part (the VM's `TO_TEXT` writes the same
   text as `n.to_s`).
 - **Names.** A call takes the name the checker resolved, not the one written:

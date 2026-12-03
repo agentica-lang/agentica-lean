@@ -43,6 +43,8 @@ private
 ARITH = "Agentica.Prelude.Int.Arith"
 COMPARE = "Agentica.Prelude.Int.Compare"
 BITS = "Agentica.Prelude.Int.Bits"
+WRAP = "Agentica.Prelude.Int.Wrap"
+TO_I = "Agentica.Prelude.Sized.ToI"
 BUILTINS = {
   "Int.shift_left": Builtin(lean: "Agentica.AInt.shift_left", halts: true, module: "Agentica.Prelude.Int.ShiftLeft"),
   "Int.shift_right": Builtin(
@@ -68,6 +70,36 @@ BUILTINS = {
     module: "Agentica.Prelude.Bytes.FromList",
   ),
   "Result.unwrap!": Builtin(lean: "Agentica.Result.unwrap!", halts: true, module: "Agentica.Prelude.Result.Unwrap"),
+  "Int.wrap_uint8": Builtin(lean: "Agentica.AInt.wrap_uint8", halts: false, module: WRAP),
+  "Int.wrap_uint16": Builtin(lean: "Agentica.AInt.wrap_uint16", halts: false, module: WRAP),
+  "Int.wrap_uint32": Builtin(lean: "Agentica.AInt.wrap_uint32", halts: false, module: WRAP),
+  "Int.wrap_uint64": Builtin(lean: "Agentica.AInt.wrap_uint64", halts: false, module: WRAP),
+  "Int.wrap_int8": Builtin(lean: "Agentica.AInt.wrap_int8", halts: false, module: WRAP),
+  "Int.wrap_int16": Builtin(lean: "Agentica.AInt.wrap_int16", halts: false, module: WRAP),
+  "Int.wrap_int32": Builtin(lean: "Agentica.AInt.wrap_int32", halts: false, module: WRAP),
+  "UInt8.to_i": Builtin(lean: "Agentica.AUInt8.to_i", halts: false, module: TO_I),
+  "UInt16.to_i": Builtin(lean: "Agentica.AUInt16.to_i", halts: false, module: TO_I),
+  "UInt32.to_i": Builtin(lean: "Agentica.AUInt32.to_i", halts: false, module: TO_I),
+  "Int8.to_i": Builtin(lean: "Agentica.AInt8.to_i", halts: false, module: TO_I),
+  "Int16.to_i": Builtin(lean: "Agentica.AInt16.to_i", halts: false, module: TO_I),
+  "Int32.to_i": Builtin(lean: "Agentica.AInt32.to_i", halts: false, module: TO_I),
+  "UInt64.shift_right": Builtin(
+    lean: "Agentica.AUInt64.shift_right",
+    halts: true,
+    module: "Agentica.Prelude.UInt64.ShiftRight",
+  ),
+  "UInt64.bit_and": Builtin(lean: "Agentica.AUInt64.bit_and", halts: false, module: "Agentica.Prelude.UInt64.Bits"),
+  "UInt64.to_i!": Builtin(lean: "Agentica.AUInt64.to_i!", halts: true, module: "Agentica.Prelude.UInt64.ToI"),
+}
+# The sized integer types, by their Lean names (`Agentica/Prelude/Sized.lean`).
+SIZED = {
+  "UInt8": "AUInt8",
+  "UInt16": "AUInt16",
+  "UInt32": "AUInt32",
+  "UInt64": "AUInt64",
+  "Int8": "AInt8",
+  "Int16": "AInt16",
+  "Int32": "AInt32",
 }
 BYTES_PLUS = Builtin(lean: "Agentica.Bytes.plus", halts: false, module: "Agentica.Prelude.Bytes.Plus")
 NEG = Builtin(lean: "Agentica.AInt.neg", halts: true, module: "Agentica.Prelude.Int.Neg")
@@ -93,7 +125,7 @@ KEYWORDS = Set.new([
 
 # A Lean term and the generator after it: `atom` when it needs no parentheses as an argument, `hoisted` when making
 # it wrote a line.
-struct Term
+struct LeanTerm
   gen: Gen
   text: String
   atom: Bool
@@ -253,13 +285,16 @@ def lean_type(shape: Analysis.TypeShape, where: String) -> Result[String]
     "Result" -> ok("Result #{wrap(try lean_type(shape.args[0], where))}")
     "Optional" -> ok("Option #{wrap(try lean_type(shape.args[0], where))}")
     "List" -> ok("List #{wrap(try lean_type(shape.args[0], where))}")
-    _ -> error("#{where}: the type #{shape.name} is a later step")
+    _ ->
+      return ok(SIZED[shape.name]) if SIZED.key?(shape.name)
+
+      error("#{where}: the type #{shape.name} is a later step")
   end
 end
 
 def wrap(text: String) -> String = choose(text.include?(" "), "(#{text})", text)
 
-def arg(term: Term) -> String = choose(term.atom, term.text, "(#{term.text})")
+def arg(term: LeanTerm) -> String = choose(term.atom, term.text, "(#{term.text})")
 
 # Every name of the function: its parameters, locals and pattern bindings, which a fresh name must not take.
 def names(body: Analysis.Body) -> List[String] = body.params.map { |p| p.name } + node_names(body.body)
@@ -275,12 +310,12 @@ def ident(name: String) -> String = choose(KEYWORDS.include?(name), "«#{name}»
 
 def emit(gen: Gen, line: String) -> Gen = gen.with(lines: gen.lines.push(" " * gen.indent + line), terminal: false)
 
-def fresh(gen: Gen) -> Term
+def fresh(gen: Gen) -> LeanTerm
   name = "t#{gen.next}"
   next_gen = gen.with(next: gen.next + 1)
   return fresh(next_gen) if gen.taken.include?(name)
 
-  Term(gen: next_gen.with(taken: next_gen.taken.add(name)), text: name, atom: true, hoisted: true)
+  LeanTerm(gen: next_gen.with(taken: next_gen.taken.add(name)), text: name, atom: true, hoisted: true)
 end
 
 def refuse(node: Analysis.Node, what: String) -> String
@@ -340,12 +375,10 @@ def match_try(
 ) -> Result[Gen]
   parts = try value(functions, gen, node.children[0])
   head = choose(parts.halts, "match ← #{parts.text} with", "match #{parts.text} with")
-  lines = (
-    parts.gen
+  lines = parts.gen
     |> emit(head)
     |> emit("| .error e => return .error e")
     |> emit(ok_line)
-  )
 
   ok(lines.with(indent: choose(nested, gen.indent + 2, gen.indent)))
 end
@@ -410,20 +443,12 @@ end
 
 # An expression as a term. A call that returns `M` is bound to a fresh name first (`let t ← ...`), and so is a call
 # below the top of a statement whose arguments needed lines of their own (`let t := ...`).
-def expr(functions: Map[String, Analysis.Body], gen: Gen, node: Analysis.Node, top: Bool) -> Result[Term]
+def expr(functions: Map[String, Analysis.Body], gen: Gen, node: Analysis.Node, top: Bool) -> Result[LeanTerm]
   case node.kind
-    "int" ->
-      ok(
-        Term(
-          gen: gen.with(modules: gen.modules.add("Agentica.Prelude.Int")),
-          text: int_literal(node.text),
-          atom: true,
-          hoisted: false,
-        ),
-      )
-    "string" -> ok(Term(gen: gen, text: lean_string(node.text), atom: true, hoisted: false))
-    "bool" -> ok(Term(gen: gen, text: node.text, atom: true, hoisted: false))
-    "local" -> ok(Term(gen: gen, text: ident(node.text), atom: true, hoisted: false))
+    "int" -> int_term(gen, node)
+    "string" -> ok(LeanTerm(gen: gen, text: lean_string(node.text), atom: true, hoisted: false))
+    "bool" -> ok(LeanTerm(gen: gen, text: node.text, atom: true, hoisted: false))
+    "local" -> ok(LeanTerm(gen: gen, text: ident(node.text), atom: true, hoisted: false))
     "call", "op", "neg" ->
       p = try parts(functions, gen, node, top)
       if p.halts
@@ -434,16 +459,16 @@ def expr(functions: Map[String, Analysis.Body], gen: Gen, node: Analysis.Node, t
         name = fresh(p.gen)
         return ok(name.with(gen: emit(name.gen, "let #{name.text} := #{p.text}")))
       end
-      ok(Term(gen: p.gen, text: p.text, atom: p.atom, hoisted: p.hoisted))
+      ok(LeanTerm(gen: p.gen, text: p.text, atom: p.atom, hoisted: p.hoisted))
     "or" -> short(functions, gen, node, true)
     "and" -> short(functions, gen, node, false)
     "not" ->
       t = try expr(functions, gen, node.children[0], false)
-      ok(Term(gen: t.gen, text: "(!#{arg(t)})", atom: true, hoisted: t.hoisted))
+      ok(LeanTerm(gen: t.gen, text: "(!#{arg(t)})", atom: true, hoisted: t.hoisted))
     "interpolation" -> interpolation(functions, gen, node)
     "list" ->
       a = try arguments(functions, gen, node, [])
-      ok(Term(gen: a.gen, text: "[#{a.texts.join(", ")}]", atom: true, hoisted: a.hoisted))
+      ok(LeanTerm(gen: a.gen, text: "[#{a.texts.join(", ")}]", atom: true, hoisted: a.hoisted))
     "try" ->
       name = fresh(gen)
       g = try match_try(functions, name.gen, node, "| .ok #{name.text} =>", true)
@@ -454,7 +479,7 @@ end
 
 # `a or b` is `if a then true else b`, and `a and b` is `if a then b else false`: `b` runs only when the VM runs it.
 # When `b` needs lines, they go in a `do` of their own.
-def short(functions: Map[String, Analysis.Body], gen: Gen, node: Analysis.Node, is_or: Bool) -> Result[Term]
+def short(functions: Map[String, Analysis.Body], gen: Gen, node: Analysis.Node, is_or: Bool) -> Result[LeanTerm]
   left = try expr(functions, gen, node.children[0], true)
   inner = left.gen.with(lines: [], indent: left.gen.indent + 2)
   right = try expr(functions, inner, node.children[1], true)
@@ -467,7 +492,7 @@ def short(functions: Map[String, Analysis.Body], gen: Gen, node: Analysis.Node, 
       "if #{left.text} then #{right.text} else false",
     )
 
-    return ok(Term(gen: after, text: "(#{text})", atom: true, hoisted: left.hoisted))
+    return ok(LeanTerm(gen: after, text: "(#{text})", atom: true, hoisted: left.hoisted))
   end
   name = fresh(after)
   body = right.gen.lines.push(" " * (gen.indent + 2) + "Pure.pure #{arg(right)}")
@@ -485,7 +510,7 @@ def short(functions: Map[String, Analysis.Body], gen: Gen, node: Analysis.Node, 
   ok(name.with(gen: g.with(lines: lines)))
 end
 
-def interpolation(functions: Map[String, Analysis.Body], gen: Gen, node: Analysis.Node) -> Result[Term]
+def interpolation(functions: Map[String, Analysis.Body], gen: Gen, node: Analysis.Node) -> Result[LeanTerm]
   g = gen
   pieces: List[String] = []
   hoisted = false
@@ -502,9 +527,11 @@ def interpolation(functions: Map[String, Analysis.Body], gen: Gen, node: Analysi
       return error(refuse(child, "an interpolation of #{child.type.name}"))
     end
   end
-  return ok(Term(gen: g, text: "\"\"", atom: true, hoisted: false)) if pieces.empty?
+  return ok(LeanTerm(gen: g, text: "\"\"", atom: true, hoisted: false)) if pieces.empty?
 
-  ok(Term(gen: g, text: pieces.join(" ++ "), atom: pieces.size == 1 and !pieces[0].include?(" "), hoisted: hoisted))
+  ok(
+    LeanTerm(gen: g, text: pieces.join(" ++ "), atom: pieces.size == 1 and !pieces[0].include?(" "), hoisted: hoisted),
+  )
 end
 
 # A call or an operator: its target, and its arguments as terms.
@@ -620,10 +647,28 @@ def choose[T](condition: Bool, yes: T, no: T) -> T
   no
 end
 
-def int_literal(text: String) -> String
-  return "(Agentica.AInt.ofInt (#{text}))" if text.start_with?("-")
+# An integer literal of its type: `Int` or a sized type.
+def int_term(gen: Gen, node: Analysis.Node) -> Result[LeanTerm]
+  type = node.type.name
+  sized = SIZED.key?(type)
+  return error(refuse(node, "a literal of #{type}")) if type != "Int" and !sized
 
-  "(Agentica.AInt.ofInt #{text})"
+  lean = SIZED.get(type).unwrap_or("AInt")
+  module = choose(sized, "Agentica.Prelude.Sized", "Agentica.Prelude.Int")
+  ok(
+    LeanTerm(
+      gen: gen.with(modules: gen.modules.add(module)),
+      text: int_literal(lean, node.text),
+      atom: true,
+      hoisted: false,
+    ),
+  )
+end
+
+def int_literal(lean: String, text: String) -> String
+  return "(Agentica.#{lean}.ofInt (#{text}))" if text.start_with?("-")
+
+  "(Agentica.#{lean}.ofInt #{text})"
 end
 
 def lean_string(text: String) -> String

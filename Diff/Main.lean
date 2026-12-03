@@ -37,11 +37,22 @@ def showM (r : M AInt) : String :=
   | .ok v => s!"int {showInt v}"
   | .error e => s!"halt {e.code}"
 
-def showResult (r : M (Result AInt)) : String :=
+def showU {w : Nat} (x : AUnsigned w) : String := toString x.bits.toNat
+
+def showS {w : Nat} (x : ASigned w) : String := toString x.bits.toInt
+
+def showMWith {α : Type} (text : α → String) (r : M α) : String :=
   match r with
-  | .ok (.ok v) => s!"ok {showInt v}"
+  | .ok v => s!"int {text v}"
+  | .error e => s!"halt {e.code}"
+
+def showResultWith {α : Type} (text : α → String) (r : M (Result α)) : String :=
+  match r with
+  | .ok (.ok v) => s!"ok {text v}"
   | .ok (.error e) => s!"error {e.kind} {e.message}"
   | .error e => s!"halt {e.code}"
+
+def showResult (r : M (Result AInt)) : String := showResultWith showInt r
 
 def showBytes (b : List UInt8) : String :=
   if b.isEmpty then "-" else ",".intercalate (b.map (toString ·.toNat))
@@ -146,20 +157,23 @@ def listCases (xs : List Int) : List Case :=
    { fn := "unwrap", args := [showInts xs],
      expected := showUnwrap (Result.unwrap! (Bytes.from_list items)) }]
 
-/-- The writers of `std/binary` that check their range. -/
-def writers : List (String × (AInt → M (Result Bytes))) :=
-  [("write_u8", Std.Binary.write_u8),
-   ("write_i8", Std.Binary.write_i8),
-   ("write_u16_be", Std.Binary.write_u16_be),
-   ("write_u16_le", Std.Binary.write_u16_le),
-   ("write_i16_be", Std.Binary.write_i16_be),
-   ("write_i16_le", Std.Binary.write_i16_le),
-   ("write_u32_be", Std.Binary.write_u32_be),
-   ("write_u32_le", Std.Binary.write_u32_le),
-   ("write_i32_be", Std.Binary.write_i32_be),
-   ("write_i32_le", Std.Binary.write_i32_le),
-   ("write_u64_be", Std.Binary.write_u64_be),
-   ("write_u64_le", Std.Binary.write_u64_le)]
+/-- The writers of `std/binary`. Each takes a sized type: a case gives an
+`Int`, and both sides wrap it to the type first (`Int.wrap_*`). -/
+def writers : List (String × (AInt → M Bytes)) :=
+  [("write_u8", fun a => Std.Binary.write_u8 (AInt.wrap_uint8 a)),
+   ("write_i8", fun a => Std.Binary.write_i8 (AInt.wrap_int8 a)),
+   ("write_u16_be", fun a => Std.Binary.write_u16_be (AInt.wrap_uint16 a)),
+   ("write_u16_le", fun a => Std.Binary.write_u16_le (AInt.wrap_uint16 a)),
+   ("write_i16_be", fun a => Std.Binary.write_i16_be (AInt.wrap_int16 a)),
+   ("write_i16_le", fun a => Std.Binary.write_i16_le (AInt.wrap_int16 a)),
+   ("write_u32_be", fun a => Std.Binary.write_u32_be (AInt.wrap_uint32 a)),
+   ("write_u32_le", fun a => Std.Binary.write_u32_le (AInt.wrap_uint32 a)),
+   ("write_i32_be", fun a => Std.Binary.write_i32_be (AInt.wrap_int32 a)),
+   ("write_i32_le", fun a => Std.Binary.write_i32_le (AInt.wrap_int32 a)),
+   ("write_u64_be", fun a => Std.Binary.write_u64_be (AInt.wrap_uint64 a)),
+   ("write_u64_le", fun a => Std.Binary.write_u64_le (AInt.wrap_uint64 a)),
+   ("write_i64_be", Std.Binary.write_i64_be),
+   ("write_i64_le", Std.Binary.write_i64_le)]
 
 def showBytesM (r : M (Result Bytes)) : String :=
   match r with
@@ -167,9 +181,33 @@ def showBytesM (r : M (Result Bytes)) : String :=
   | .error e => s!"halt {e.code}"
 
 def writerCases (a : Int) : List Case :=
-  (writers.map fun (fn, f) => { fn, args := [toString a], expected := showBytesM (f (AInt.ofInt a)) }) ++
-  [("write_i64_be", Std.Binary.write_i64_be), ("write_i64_le", Std.Binary.write_i64_le)].map fun (fn, f) =>
-    { fn, args := [toString a], expected := showUnwrap (f (AInt.ofInt a)) }
+  writers.map fun (fn, f) => { fn, args := [toString a], expected := showUnwrap (f (AInt.ofInt a)) }
+
+/-- The builtins of the sized types (`Agentica/Prelude/Sized.lean`): the wraps,
+`to_i` of each narrow type after its wrap, and the `UInt64` ones on the wrap
+of an `Int`. -/
+def sizedCases (a b n : Int) : List Case :=
+  let x := AInt.ofInt a
+  let u := AInt.wrap_uint64 x
+  let one := fun (fn : String) (v : String) => ({ fn, args := [toString a], expected := v } : Case)
+  [one "wrap_uint8" s!"int {showU (AInt.wrap_uint8 x)}",
+   one "wrap_uint16" s!"int {showU (AInt.wrap_uint16 x)}",
+   one "wrap_uint32" s!"int {showU (AInt.wrap_uint32 x)}",
+   one "wrap_uint64" s!"int {showU u}",
+   one "wrap_int8" s!"int {showS (AInt.wrap_int8 x)}",
+   one "wrap_int16" s!"int {showS (AInt.wrap_int16 x)}",
+   one "wrap_int32" s!"int {showS (AInt.wrap_int32 x)}",
+   one "uint8_to_i" s!"int {showInt (AInt.wrap_uint8 x).to_i}",
+   one "uint16_to_i" s!"int {showInt (AInt.wrap_uint16 x).to_i}",
+   one "uint32_to_i" s!"int {showInt (AInt.wrap_uint32 x).to_i}",
+   one "int8_to_i" s!"int {showInt (AInt.wrap_int8 x).to_i}",
+   one "int16_to_i" s!"int {showInt (AInt.wrap_int16 x).to_i}",
+   one "int32_to_i" s!"int {showInt (AInt.wrap_int32 x).to_i}",
+   one "uint64_to_i" (showM (AUInt64.to_i! u)),
+   { fn := "uint64_bit_and", args := [toString a, toString b],
+     expected := s!"int {showU (AUInt64.bit_and u (AInt.wrap_uint64 (AInt.ofInt b)))}" },
+   { fn := "uint64_shift_right", args := [toString a, toString n],
+     expected := showMWith showU (AUInt64.shift_right u (AInt.ofInt n)) }]
 
 def frameCase (b : List UInt8) : Case :=
   { fn := "frame", args := [showBytes b], expected := showBytesM (Std.Binary.frame (toBytes b)) }
@@ -185,15 +223,22 @@ def unaryCases (a : Int) : List Case :=
    { fn := "from_int", args := [toString a],
      expected := s!"text {String.from_int (AInt.ofInt a)}" }]
 
-/-- The other readers of `std/binary`, as `translator/` writes them (`Agentica/Std/Binary.lean`). -/
-def readers : List (String × (Bytes → AInt → M (Result AInt))) :=
-  [("read_u16_be", Std.Binary.read_u16_be), ("read_u32_le", Std.Binary.read_u32_le),
-   ("read_u64_le", Std.Binary.read_u64_le), ("read_i64_le", Std.Binary.read_i64_le),
-   ("read_i16_le", Std.Binary.read_i16_le), ("read_i32_le", Std.Binary.read_i32_le),
-   ("read_u8", Std.Binary.read_u8), ("read_i8", Std.Binary.read_i8),
-   ("read_u32_be", Std.Binary.read_u32_be), ("read_u64_be", Std.Binary.read_u64_be),
-   ("read_i16_be", Std.Binary.read_i16_be), ("read_i32_be", Std.Binary.read_i32_be),
-   ("read_i64_be", Std.Binary.read_i64_be)]
+/-- The other readers of `std/binary`, as `translator/` writes them
+(`Agentica/Std/Binary.lean`), each with the text of its result. -/
+def readers : List (String × (Bytes → AInt → String)) :=
+  [("read_u16_be", fun b i => showResultWith showU (Std.Binary.read_u16_be b i)),
+   ("read_u32_le", fun b i => showResultWith showU (Std.Binary.read_u32_le b i)),
+   ("read_u64_le", fun b i => showResultWith showU (Std.Binary.read_u64_le b i)),
+   ("read_i64_le", fun b i => showResult (Std.Binary.read_i64_le b i)),
+   ("read_i16_le", fun b i => showResultWith showS (Std.Binary.read_i16_le b i)),
+   ("read_i32_le", fun b i => showResultWith showS (Std.Binary.read_i32_le b i)),
+   ("read_u8", fun b i => showResultWith showU (Std.Binary.read_u8 b i)),
+   ("read_i8", fun b i => showResultWith showS (Std.Binary.read_i8 b i)),
+   ("read_u32_be", fun b i => showResultWith showU (Std.Binary.read_u32_be b i)),
+   ("read_u64_be", fun b i => showResultWith showU (Std.Binary.read_u64_be b i)),
+   ("read_i16_be", fun b i => showResultWith showS (Std.Binary.read_i16_be b i)),
+   ("read_i32_be", fun b i => showResultWith showS (Std.Binary.read_i32_be b i)),
+   ("read_i64_be", fun b i => showResult (Std.Binary.read_i64_be b i))]
 
 def bytesCases (b : List UInt8) (i : Int) : List Case :=
   let bytes := toBytes b
@@ -201,9 +246,9 @@ def bytesCases (b : List UInt8) (i : Int) : List Case :=
    { fn := "at", args := [showBytes b, toString i],
      expected := showM (Bytes.at bytes (AInt.ofInt i)) },
    { fn := "read_u16_le", args := [showBytes b, toString i],
-     expected := showResult (Std.Binary.read_u16_le bytes (AInt.ofInt i)) }] ++
+     expected := showResultWith showU (Std.Binary.read_u16_le bytes (AInt.ofInt i)) }] ++
   readers.map (fun (fn, f) =>
-    { fn, args := [showBytes b, toString i], expected := showResult (f bytes (AInt.ofInt i)) }) ++
+    { fn, args := [showBytes b, toString i], expected := f bytes (AInt.ofInt i) }) ++
   -- A frame limit below, at and above the length, and the edges.
   [-1, 0, 1, 258, 33554432, 4294967295, intMax, intMin].map fun m =>
     { fn := "read_frame_length", args := [showBytes b, toString i, toString m],
@@ -221,7 +266,10 @@ def fixedCases : List Case := Id.run do
       for (fn, f) in compares do
         out := out ++ [compareCase fn f a b]
     out := out ++ unaryCases a
+    out := out ++ sizedCases a (edges.getD 4 0) 8
   for a in shifted do
+    for n in counts do
+      out := out ++ (sizedCases a a n).drop 15
     for n in counts do
       for (fn, f) in binaryInt.drop 2 do
         out := out ++ [intCases fn f a n]
@@ -276,7 +324,7 @@ def randomCases (seed : UInt64) (perFunction : Nat) : List Case := Id.run do
       out := out ++ [pureCases fn f a b]
     for (fn, f) in compares do
       out := out ++ [compareCase fn f a b]
-    out := out ++ unaryCases a ++ bytesCases bytes i
+    out := out ++ unaryCases a ++ bytesCases bytes i ++ sizedCases a b n
   return out
 
 def main : IO Unit := do

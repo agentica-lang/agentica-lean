@@ -1,51 +1,22 @@
 import Agentica.Std.Binary.Proofs.ReadU32Le
-import Agentica.Prelude.Int.ShiftRight
 
 /-!
 # The little-endian signed readers
 
-Theorems about `extend`, `read_i16_le` and `read_i32_le` of
-`Agentica/Std/Binary.lean`. `extend` moves the sign bit of a `bits`-bit value
-to bit 63 and back with an arithmetic shift.
+Theorems about `read_i16_le` and `read_i32_le` of
+`Agentica/Std/Binary.lean`. Each reads the unsigned value and wraps it to its
+signed type.
 -/
 
 namespace Agentica.Std.Binary
 
-/-- `extend v n` for `0 < n < 64` never halts: it shifts `v` left by `64 - n`
-and back, so the result is the signed 64-bit value of `v * 2^(64-n)`,
-divided by `2^(64-n)`. -/
-theorem extend_core (v n : Nat) (hn : 0 < n) (hn64 : n < 64) (hv : v < 2 ^ 64) :
-    ∃ c, extend ⟨BitVec.ofNat 64 v⟩ (AInt.ofInt n) = pure c ∧
-      c.bits.toInt = (BitVec.ofNat 64 (v * 2 ^ (64 - n))).toInt / ((2 ^ (64 - n) : Nat) : Int) := by
-  have hni : (AInt.ofInt n).bits.toInt = n := AInt.ofInt_toInt (by omega)
-  have h64 : (AInt.ofInt 64).bits.toInt = 64 := AInt.ofInt_toInt (n := 64) (by omega)
-  obtain ⟨k, hk, hkv⟩ := AInt.sub_ok (AInt.ofInt 64) (AInt.ofInt n) (by omega) (by omega)
-  have hkn : k.bits.toInt = ((64 - n : Nat) : Int) := by omega
-  have hl := AInt.shift_left_of_lt_64 ⟨BitVec.ofNat 64 v⟩ k (64 - n) hkn (by omega)
-  obtain ⟨c, hc, hcv⟩ := AInt.shift_right_eq_div
-    ⟨BitVec.ofNat 64 ((BitVec.ofNat 64 v).toNat * 2 ^ (64 - n))⟩ k (64 - n) hkn (by omega)
-  refine ⟨c, ?_, ?_⟩
-  · simp only [extend, hk, pure_bind]
-    rw [hl]
-    exact hc
-  · rw [hcv, BitVec.toNat_ofNat, Nat.mod_eq_of_lt hv]
-
-/-- `extend v 16` of a 16-bit `v` is its two's complement value. -/
-theorem extend_16 (v : Nat) (hv : v < 2 ^ 16) :
-    ∃ c, extend ⟨BitVec.ofNat 64 v⟩ (AInt.ofInt 16) = pure c ∧
-      c.bits.toInt = if v < 2 ^ 15 then (v : Int) else v - 2 ^ 16 := by
-  obtain ⟨c, hc, hv'⟩ := extend_core v 16 (by omega) (by omega) (by omega)
-  refine ⟨c, by simpa using hc, ?_⟩
-  rw [hv', BitVec.toInt_eq_toNat_cond, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]
-  split <;> split <;> omega
-
-/-- `extend v 32` of a 32-bit `v` is its two's complement value. -/
-theorem extend_32 (v : Nat) (hv : v < 2 ^ 32) :
-    ∃ c, extend ⟨BitVec.ofNat 64 v⟩ (AInt.ofInt 32) = pure c ∧
-      c.bits.toInt = if v < 2 ^ 31 then (v : Int) else v - 2 ^ 32 := by
-  obtain ⟨c, hc, hv'⟩ := extend_core v 32 (by omega) (by omega) (by omega)
-  refine ⟨c, by simpa using hc, ?_⟩
-  rw [hv', BitVec.toInt_eq_toNat_cond, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]
+/-- `v` below `2^w`, read as `w` signed bits: `v` below `2^(w-1)`, else
+`v - 2^w`. -/
+theorem signed_of_lt (w v : Nat) (hw : 0 < w) (h : v < 2 ^ w) :
+    (BitVec.ofNat w v).toInt = if v < 2 ^ (w - 1) then (v : Int) else v - 2 ^ w := by
+  have hp : 2 ^ w = 2 * 2 ^ (w - 1) := by
+    rw [← Nat.pow_succ']; congr 1; omega
+  rw [AInt.toInt_ofNat_width h]
   split <;> split <;> omega
 
 /-- In range, `read_i16_le` never halts and is the two's complement value of
@@ -58,11 +29,9 @@ theorem read_i16_le_in_range (data : Bytes) (offset : AInt)
   intro v
   have := Bytes.byte_lt data offset.bits.toNat
   have := Bytes.byte_lt data (offset.bits.toNat + 1)
-  obtain ⟨c, hc, hcv⟩ := extend_16 v (by omega)
-  refine ⟨c, ?_, hcv⟩
+  refine ⟨⟨BitVec.ofNat 16 v⟩, ?_, signed_of_lt 16 v (by omega) (by omega)⟩
   rw [read_i16_le, load16_le_in_range data offset "i16" h0 h2]
-  simp only [pure_bind]
-  rw [hc]
+  simp only [pure_bind, AInt.wrap_int16_ofNat]
   rfl
 
 /-- In range, `read_i32_le` never halts and is the two's complement value of
@@ -79,11 +48,9 @@ theorem read_i32_le_in_range (data : Bytes) (offset : AInt)
   have := lt (offset.bits.toNat + 1)
   have := lt (offset.bits.toNat + 2)
   have := lt (offset.bits.toNat + 3)
-  obtain ⟨c, hc, hcv⟩ := extend_32 v (by omega)
-  refine ⟨c, ?_, hcv⟩
+  refine ⟨⟨BitVec.ofNat 32 v⟩, ?_, signed_of_lt 32 v (by omega) (by omega)⟩
   rw [read_i32_le, load32_le_in_range data offset "i32" h0 h4]
-  simp only [pure_bind]
-  rw [hc]
+  simp only [pure_bind, AInt.wrap_int32_ofNat]
   rfl
 
 /-- Out of range, `read_i16_le` never halts and gives the documented error. -/

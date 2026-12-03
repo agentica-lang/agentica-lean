@@ -51,12 +51,13 @@ and gives the error of `read_u32_be`. -/
 theorem read_frame_length_out_of_range (data : Bytes) (offset max : AInt)
     (hm : 0 ≤ max.bits.toInt)
     (h : offset.bits.toInt < 0 ∨ data.data.size < offset.bits.toInt + 4) :
-    read_frame_length data offset max = read_u32_be data offset := by
+    read_frame_length data offset max = pure (.error { kind := "argument", message := (
+      "u32 at offset " ++ String.from_int offset ++
+        " is outside bytes of length " ++ String.from_int (Bytes.length data)) }) := by
   have h0i : (AInt.ofInt 0).bits.toInt = 0 := AInt.ofInt_toInt (n := 0) (by omega)
   have h4i : (AInt.ofInt 4).bits.toInt = 4 := AInt.ofInt_toInt (n := 4) (by omega)
   have hlt : ¬ AInt.lt max (AInt.ofInt 0) = true := by
     simp only [AInt.lt, decide_eq_true_eq]; omega
-  rw [read_u32_be_out_of_range data offset h]
   simp only [read_frame_length, hlt, Bool.false_eq_true, ↓reduceIte]
   rw [load32_be, window_out data offset (AInt.ofInt 4) "u32" (by omega) (by omega) (by omega)]
   rfl

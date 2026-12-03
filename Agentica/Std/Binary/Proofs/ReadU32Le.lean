@@ -73,15 +73,16 @@ theorem load32_le_in_range (data : Bytes) (offset : AInt) (type : String)
 /-- In range, `read_u32_le` never halts and is the little-endian value. -/
 theorem read_u32_le_in_range (data : Bytes) (offset : AInt)
     (h0 : 0 ≤ offset.bits.toInt) (h4 : offset.bits.toInt + 4 ≤ data.data.size) :
-    read_u32_le data offset = pure (.ok ⟨BitVec.ofNat 64 (data.byte offset.bits.toNat +
+    read_u32_le data offset = pure (.ok ⟨BitVec.ofNat 32 (data.byte offset.bits.toNat +
       2 ^ 8 * data.byte (offset.bits.toNat + 1) + 2 ^ 16 * data.byte (offset.bits.toNat + 2) +
-      2 ^ 24 * data.byte (offset.bits.toNat + 3))⟩) :=
-  load32_le_in_range data offset "u32" h0 h4
+      2 ^ 24 * data.byte (offset.bits.toNat + 3))⟩) := by
+  rw [read_u32_le, load32_le_in_range data offset "u32" h0 h4]
+  simp only [pure_bind, AInt.wrap_uint32_ofNat]
 
-/-- In range, `read_u32_le` is `ok` of the little-endian value as an `Int`. -/
-theorem read_u32_le_toInt (data : Bytes) (offset : AInt)
+/-- In range, `read_u32_le` is `ok` of the little-endian value as a `UInt32`. -/
+theorem read_u32_le_toNat (data : Bytes) (offset : AInt)
     (h0 : 0 ≤ offset.bits.toInt) (h4 : offset.bits.toInt + 4 ≤ data.data.size) :
-    ∃ c, read_u32_le data offset = pure (.ok c) ∧ c.bits.toInt = data.byte offset.bits.toNat +
+    ∃ c, read_u32_le data offset = pure (.ok c) ∧ c.bits.toNat = data.byte offset.bits.toNat +
       2 ^ 8 * data.byte (offset.bits.toNat + 1) + 2 ^ 16 * data.byte (offset.bits.toNat + 2) +
       2 ^ 24 * data.byte (offset.bits.toNat + 3) := by
   have lt := Bytes.byte_lt data
@@ -89,9 +90,7 @@ theorem read_u32_le_toInt (data : Bytes) (offset : AInt)
   have := lt (offset.bits.toNat + 1)
   have := lt (offset.bits.toNat + 2)
   have := lt (offset.bits.toNat + 3)
-  refine ⟨_, read_u32_le_in_range data offset h0 h4, ?_⟩
-  rw [AInt.toInt_ofNat_of_lt (by omega)]
-  omega
+  exact ⟨_, read_u32_le_in_range data offset h0 h4, AInt.toNat_ofNat_width (by omega)⟩
 
 /-- Out of range, `read_u32_le` never halts and gives the documented error. -/
 theorem read_u32_le_out_of_range (data : Bytes) (offset : AInt)

@@ -12,282 +12,248 @@
 # one of them (scripts/difftest.py checks).
 import Binary from "std/binary"
 
-def call_add(a: Int, b: Int) -> String
-  return "int #{a + b}"
-end
+def call_add(a: Int, b: Int) -> String = "int #{a + b}"
 
-def call_sub(a: Int, b: Int) -> String
-  return "int #{a - b}"
-end
+def call_sub(a: Int, b: Int) -> String = "int #{a - b}"
 
-def call_bit_and(a: Int, b: Int) -> String
-  return "int #{a.bit_and(b)}"
-end
+def call_bit_and(a: Int, b: Int) -> String = "int #{a.bit_and(b)}"
 
-def call_bit_or(a: Int, b: Int) -> String
-  return "int #{a.bit_or(b)}"
-end
+def call_bit_or(a: Int, b: Int) -> String = "int #{a.bit_or(b)}"
 
-def call_bit_xor(a: Int, b: Int) -> String
-  return "int #{a.bit_xor(b)}"
-end
+def call_bit_xor(a: Int, b: Int) -> String = "int #{a.bit_xor(b)}"
 
-def call_bit_not(a: Int) -> String
-  return "int #{a.bit_not}"
-end
+def call_bit_not(a: Int) -> String = "int #{a.bit_not}"
 
-def call_from_int(a: Int) -> String
-  return "text #{a.to_s}"
-end
+def call_from_int(a: Int) -> String = "text #{a.to_s}"
 
-def call_shift_left(a: Int, b: Int) -> String
-  return "int #{a.shift_left(b)}"
-end
+def call_shift_left(a: Int, b: Int) -> String = "int #{a.shift_left(b)}"
 
-def call_shift_right(a: Int, b: Int) -> String
-  return "int #{a.shift_right(b)}"
-end
+def call_shift_right(a: Int, b: Int) -> String = "int #{a.shift_right(b)}"
 
-def call_shift_right_unsigned(a: Int, b: Int) -> String
-  return "int #{a.shift_right_unsigned(b)}"
-end
+def call_shift_right_unsigned(a: Int, b: Int) -> String = "int #{a.shift_right_unsigned(b)}"
 
-def call_eq(a: Int, b: Int) -> String
-  return "bool #{a == b}"
-end
+def call_eq(a: Int, b: Int) -> String = "bool #{a == b}"
 
-def call_ne(a: Int, b: Int) -> String
-  return "bool #{a != b}"
-end
+def call_ne(a: Int, b: Int) -> String = "bool #{a != b}"
 
-def call_lt(a: Int, b: Int) -> String
-  return "bool #{a < b}"
-end
+def call_lt(a: Int, b: Int) -> String = "bool #{a < b}"
 
-def call_le(a: Int, b: Int) -> String
-  return "bool #{a <= b}"
-end
+def call_le(a: Int, b: Int) -> String = "bool #{a <= b}"
 
-def call_gt(a: Int, b: Int) -> String
-  return "bool #{a > b}"
-end
+def call_gt(a: Int, b: Int) -> String = "bool #{a > b}"
 
-def call_ge(a: Int, b: Int) -> String
-  return "bool #{a >= b}"
-end
+def call_ge(a: Int, b: Int) -> String = "bool #{a >= b}"
 
-def call_neg(a: Int) -> String
-  return "int #{-a}"
-end
+def call_neg(a: Int) -> String = "int #{-a}"
 
 def call_from_list(items: List[Int]) -> String
   found = Bytes.from_list(items)
-  if found.ok?
-    return "ok #{bytes_text(found.unwrap!)}"
-  end
-  return "error #{error_text(found)}"
+  return "ok #{bytes_text(found.unwrap!)}" if found.ok?
+  "error #{error_text(found)}"
 end
 
-def call_unwrap(items: List[Int]) -> String
-  return "bytes #{bytes_text(Bytes.from_list(items).unwrap!)}"
-end
+def call_unwrap(items: List[Int]) -> String = "bytes #{bytes_text(Bytes.from_list(items).unwrap!)}"
 
-def call_plus(a: Bytes, b: Bytes) -> String
-  return "bytes #{bytes_text(a + b)}"
-end
+def call_plus(a: Bytes, b: Bytes) -> String = "bytes #{bytes_text(a + b)}"
 
-def call_write_u8(value: Int) -> String
-  return result_bytes_text(Binary.write_u8(value))
-end
+def call_write_u8(value: Int) -> String = "bytes #{bytes_text(Binary.write_u8(value.wrap_uint8))}"
 
-def call_write_i8(value: Int) -> String
-  return result_bytes_text(Binary.write_i8(value))
-end
+def call_write_i8(value: Int) -> String = "bytes #{bytes_text(Binary.write_i8(value.wrap_int8))}"
 
-def call_write_u16_be(value: Int) -> String
-  return result_bytes_text(Binary.write_u16_be(value))
-end
+def call_write_u16_be(value: Int) -> String = "bytes #{bytes_text(Binary.write_u16_be(value.wrap_uint16))}"
 
-def call_write_u16_le(value: Int) -> String
-  return result_bytes_text(Binary.write_u16_le(value))
-end
+def call_write_u16_le(value: Int) -> String = "bytes #{bytes_text(Binary.write_u16_le(value.wrap_uint16))}"
 
-def call_write_i16_be(value: Int) -> String
-  return result_bytes_text(Binary.write_i16_be(value))
-end
+def call_write_i16_be(value: Int) -> String = "bytes #{bytes_text(Binary.write_i16_be(value.wrap_int16))}"
 
-def call_write_i16_le(value: Int) -> String
-  return result_bytes_text(Binary.write_i16_le(value))
-end
+def call_write_i16_le(value: Int) -> String = "bytes #{bytes_text(Binary.write_i16_le(value.wrap_int16))}"
 
-def call_write_u32_be(value: Int) -> String
-  return result_bytes_text(Binary.write_u32_be(value))
-end
+def call_write_u32_be(value: Int) -> String = "bytes #{bytes_text(Binary.write_u32_be(value.wrap_uint32))}"
 
-def call_write_u32_le(value: Int) -> String
-  return result_bytes_text(Binary.write_u32_le(value))
-end
+def call_write_u32_le(value: Int) -> String = "bytes #{bytes_text(Binary.write_u32_le(value.wrap_uint32))}"
 
-def call_write_i32_be(value: Int) -> String
-  return result_bytes_text(Binary.write_i32_be(value))
-end
+def call_write_i32_be(value: Int) -> String = "bytes #{bytes_text(Binary.write_i32_be(value.wrap_int32))}"
 
-def call_write_i32_le(value: Int) -> String
-  return result_bytes_text(Binary.write_i32_le(value))
-end
+def call_write_i32_le(value: Int) -> String = "bytes #{bytes_text(Binary.write_i32_le(value.wrap_int32))}"
 
-def call_write_u64_be(value: Int) -> String
-  return result_bytes_text(Binary.write_u64_be(value))
-end
+def call_write_u64_be(value: Int) -> String = "bytes #{bytes_text(Binary.write_u64_be(value.wrap_uint64))}"
 
-def call_write_u64_le(value: Int) -> String
-  return result_bytes_text(Binary.write_u64_le(value))
-end
+def call_write_u64_le(value: Int) -> String = "bytes #{bytes_text(Binary.write_u64_le(value.wrap_uint64))}"
 
-def call_write_i64_be(value: Int) -> String
-  return "bytes #{bytes_text(Binary.write_i64_be(value))}"
-end
+def call_write_i64_be(value: Int) -> String = "bytes #{bytes_text(Binary.write_i64_be(value))}"
 
-def call_write_i64_le(value: Int) -> String
-  return "bytes #{bytes_text(Binary.write_i64_le(value))}"
-end
+def call_write_i64_le(value: Int) -> String = "bytes #{bytes_text(Binary.write_i64_le(value))}"
 
-def call_frame(payload: Bytes) -> String
-  return result_bytes_text(Binary.frame(payload))
-end
+def call_wrap_uint8(a: Int) -> String = "int #{a.wrap_uint8}"
 
-def call_length(data: Bytes) -> String
-  return "int #{data.size}"
-end
+def call_wrap_uint16(a: Int) -> String = "int #{a.wrap_uint16}"
 
-def call_at(data: Bytes, i: Int) -> String
-  return "int #{data[i]}"
-end
+def call_wrap_uint32(a: Int) -> String = "int #{a.wrap_uint32}"
 
-def call_read_u16_le(data: Bytes, offset: Int) -> String
-  return result_text(Binary.read_u16_le(data, offset))
-end
+def call_wrap_uint64(a: Int) -> String = "int #{a.wrap_uint64}"
 
-def call_read_u16_be(data: Bytes, offset: Int) -> String
-  return result_text(Binary.read_u16_be(data, offset))
-end
+def call_wrap_int8(a: Int) -> String = "int #{a.wrap_int8}"
 
-def call_read_u32_le(data: Bytes, offset: Int) -> String
-  return result_text(Binary.read_u32_le(data, offset))
-end
+def call_wrap_int16(a: Int) -> String = "int #{a.wrap_int16}"
 
-def call_read_u64_le(data: Bytes, offset: Int) -> String
-  return result_text(Binary.read_u64_le(data, offset))
-end
+def call_wrap_int32(a: Int) -> String = "int #{a.wrap_int32}"
 
-def call_read_i64_le(data: Bytes, offset: Int) -> String
-  return result_text(Binary.read_i64_le(data, offset))
-end
+def call_uint8_to_i(a: Int) -> String = "int #{a.wrap_uint8.to_i}"
 
-def call_read_i16_le(data: Bytes, offset: Int) -> String
-  return result_text(Binary.read_i16_le(data, offset))
-end
+def call_uint16_to_i(a: Int) -> String = "int #{a.wrap_uint16.to_i}"
 
-def call_read_i32_le(data: Bytes, offset: Int) -> String
-  return result_text(Binary.read_i32_le(data, offset))
-end
+def call_uint32_to_i(a: Int) -> String = "int #{a.wrap_uint32.to_i}"
 
-def call_read_u8(data: Bytes, offset: Int) -> String
-  return result_text(Binary.read_u8(data, offset))
-end
+def call_int8_to_i(a: Int) -> String = "int #{a.wrap_int8.to_i}"
 
-def call_read_i8(data: Bytes, offset: Int) -> String
-  return result_text(Binary.read_i8(data, offset))
-end
+def call_int16_to_i(a: Int) -> String = "int #{a.wrap_int16.to_i}"
 
-def call_read_u32_be(data: Bytes, offset: Int) -> String
-  return result_text(Binary.read_u32_be(data, offset))
-end
+def call_int32_to_i(a: Int) -> String = "int #{a.wrap_int32.to_i}"
 
-def call_read_u64_be(data: Bytes, offset: Int) -> String
-  return result_text(Binary.read_u64_be(data, offset))
-end
+def call_uint64_to_i(a: Int) -> String = "int #{a.wrap_uint64.to_i!}"
 
-def call_read_i16_be(data: Bytes, offset: Int) -> String
-  return result_text(Binary.read_i16_be(data, offset))
-end
+def call_uint64_bit_and(a: Int, b: Int) -> String = "int #{a.wrap_uint64.bit_and(b.wrap_uint64)}"
 
-def call_read_i32_be(data: Bytes, offset: Int) -> String
-  return result_text(Binary.read_i32_be(data, offset))
-end
+def call_uint64_shift_right(a: Int, n: Int) -> String = "int #{a.wrap_uint64.shift_right(n)}"
 
-def call_read_i64_be(data: Bytes, offset: Int) -> String
-  return result_text(Binary.read_i64_be(data, offset))
-end
+def call_frame(payload: Bytes) -> String = result_bytes_text(Binary.frame(payload))
+
+def call_length(data: Bytes) -> String = "int #{data.size}"
+
+def call_at(data: Bytes, i: Int) -> String = "int #{data[i]}"
+
+def call_read_u16_le(data: Bytes, offset: Int) -> String = result_text_u16(Binary.read_u16_le(data, offset))
+
+def call_read_u16_be(data: Bytes, offset: Int) -> String = result_text_u16(Binary.read_u16_be(data, offset))
+
+def call_read_u32_le(data: Bytes, offset: Int) -> String = result_text_u32(Binary.read_u32_le(data, offset))
+
+def call_read_u64_le(data: Bytes, offset: Int) -> String = result_text_u64(Binary.read_u64_le(data, offset))
+
+def call_read_i64_le(data: Bytes, offset: Int) -> String = result_text(Binary.read_i64_le(data, offset))
+
+def call_read_i16_le(data: Bytes, offset: Int) -> String = result_text_i16(Binary.read_i16_le(data, offset))
+
+def call_read_i32_le(data: Bytes, offset: Int) -> String = result_text_i32(Binary.read_i32_le(data, offset))
+
+def call_read_u8(data: Bytes, offset: Int) -> String = result_text_u8(Binary.read_u8(data, offset))
+
+def call_read_i8(data: Bytes, offset: Int) -> String = result_text_i8(Binary.read_i8(data, offset))
+
+def call_read_u32_be(data: Bytes, offset: Int) -> String = result_text_u32(Binary.read_u32_be(data, offset))
+
+def call_read_u64_be(data: Bytes, offset: Int) -> String = result_text_u64(Binary.read_u64_be(data, offset))
+
+def call_read_i16_be(data: Bytes, offset: Int) -> String = result_text_i16(Binary.read_i16_be(data, offset))
+
+def call_read_i32_be(data: Bytes, offset: Int) -> String = result_text_i32(Binary.read_i32_be(data, offset))
+
+def call_read_i64_be(data: Bytes, offset: Int) -> String = result_text(Binary.read_i64_be(data, offset))
 
 def call_read_frame_length(data: Bytes, offset: Int, max: Int) -> String
-  return result_text(Binary.read_frame_length(data, offset, max))
+  result_text(Binary.read_frame_length(data, offset, max))
 end
 
 # Bytes as a comma list, `-` for none. It never halts.
 def bytes_text(data: Bytes) -> String
-  if data.size == 0
-    return "-"
-  end
-  return data.to_a.map { |b| b.to_s }.join(",")
+  return "-" if data.size == 0
+  data.to_a.map { |b| b.to_s }.join(",")
 end
 
 # `ok BYTES` or `error KIND MESSAGE`. It never halts.
 def result_bytes_text(found: Result[Bytes]) -> String
   case found
-    ok(data) -> return "ok #{bytes_text(data)}"
-    error(e) -> return "error #{e.kind} #{e.message}"
+    ok(data) -> "ok #{bytes_text(data)}"
+    error(e) -> "error #{e.kind} #{e.message}"
   end
 end
 
 # `KIND MESSAGE` of a failed Result of Bytes. It never halts.
 def error_text(found: Result[Bytes]) -> String
   case found
-    ok(_) -> return ""
-    error(e) -> return "#{e.kind} #{e.message}"
+    ok(_) -> ""
+    error(e) -> "#{e.kind} #{e.message}"
   end
 end
 
 # The Ints of a comma list (`-` for none), or an error.
 def parse_ints(text: String) -> Result[List[Int]]
   items: List[Int] = []
-  if text == "-"
-    return ok(items)
-  end
+  return ok(items) if text == "-"
   for part in text.split(",")
     items = items.push(try part.to_i)
   end
-  return ok(items)
+  ok(items)
 end
 
 # The cases whose arguments are not all Int: a list of Ints, or two Bytes.
 def run_list_case(name: String, args: List[String]) -> String
   if name == "plus"
-    if args.size != 2
-      return "harness bad case: plus with #{args.size} arguments"
-    end
+    return "harness bad case: plus with #{args.size} arguments" if args.size != 2
     a = parse_bytes(args[0])
     b = parse_bytes(args[1])
-    if not a.ok? or not b.ok?
-      return "harness bad bytes: #{args[0]} #{args[1]}"
-    end
+    return "harness bad bytes: #{args[0]} #{args[1]}" if not a.ok? or not b.ok?
     return call_plus(a.unwrap!, b.unwrap!)
   end
-  if args.size != 1
-    return "harness bad case: #{name} with #{args.size} arguments"
-  end
+  return "harness bad case: #{name} with #{args.size} arguments" if args.size != 1
   items = parse_ints(args[0])
-  if not items.ok?
-    return "harness bad Ints: #{args[0]}"
-  end
-  if name == "from_list"
-    return call_from_list(items.unwrap!)
-  end
-  return call_unwrap(items.unwrap!)
+  return "harness bad Ints: #{args[0]}" if not items.ok?
+  return call_from_list(items.unwrap!) if name == "from_list"
+  call_unwrap(items.unwrap!)
 end
 
-# The text of a reader's Result. It never halts.
+# The text of a reader's Result, one function per type of value (a generic
+# one cannot interpolate its value). None of them halts.
 def result_text(found: Result[Int]) -> String
+  case found
+    ok(n) -> "ok #{n}"
+    error(e) -> "error #{e.kind} #{e.message}"
+  end
+end
+
+def result_text_u8(found: Result[UInt8]) -> String
+  case found
+    ok(n) -> "ok #{n}"
+    error(e) -> "error #{e.kind} #{e.message}"
+  end
+end
+
+def result_text_u16(found: Result[UInt16]) -> String
+  case found
+    ok(n) -> "ok #{n}"
+    error(e) -> "error #{e.kind} #{e.message}"
+  end
+end
+
+def result_text_u32(found: Result[UInt32]) -> String
+  case found
+    ok(n) -> "ok #{n}"
+    error(e) -> "error #{e.kind} #{e.message}"
+  end
+end
+
+def result_text_u64(found: Result[UInt64]) -> String
+  case found
+    ok(n) -> "ok #{n}"
+    error(e) -> "error #{e.kind} #{e.message}"
+  end
+end
+
+def result_text_i8(found: Result[Int8]) -> String
+  case found
+    ok(n) -> "ok #{n}"
+    error(e) -> "error #{e.kind} #{e.message}"
+  end
+end
+
+def result_text_i16(found: Result[Int16]) -> String
+  case found
+    ok(n) -> "ok #{n}"
+    error(e) -> "error #{e.kind} #{e.message}"
+  end
+end
+
+def result_text_i32(found: Result[Int32]) -> String
   case found
     ok(n) -> "ok #{n}"
     error(e) -> "error #{e.kind} #{e.message}"
@@ -298,63 +264,51 @@ end
 # readers, `length` and `at`; -1 for a name the harness does not know.
 def arity(name: String) -> Int
   one = name == "bit_not" or name == "from_int" or name == "length" or name == "neg" or name == "frame"
-  if one or name.start_with?("write_")
-    return 1
-  end
-  two = ["add", "sub", "bit_and", "bit_or", "bit_xor", "shift_left", "shift_right",
-    "shift_right_unsigned", "eq", "ne", "lt", "le", "gt", "ge", "at", "read_u16_le", "read_u16_be",
-    "read_u32_le", "read_u64_le", "read_i64_le", "read_i16_le", "read_i32_le", "read_u8", "read_i8",
-    "read_u32_be", "read_u64_be", "read_i16_be", "read_i32_be", "read_i64_be"]
-  if two.any? do |x| x == name end
-    return 2
-  end
-  if name == "read_frame_length"
-    return 3
-  end
-  return -1
+  sized = name.start_with?("wrap_") or name.end_with?("_to_i")
+  return 1 if one or sized or name.start_with?("write_")
+  two = [
+    "add", "sub", "bit_and", "bit_or", "bit_xor", "shift_left", "shift_right", "shift_right_unsigned", "eq", "ne",
+    "lt", "le", "gt", "ge", "at", "read_u16_le", "read_u16_be", "read_u32_le", "read_u64_le", "read_i64_le",
+    "read_i16_le", "read_i32_le", "read_u8", "read_i8", "read_u32_be", "read_u64_be", "read_i16_be", "read_i32_be",
+    "read_i64_be", "uint64_bit_and", "uint64_shift_right",
+  ]
+
+  return 2 if two.any? do |x| x == name end
+  return 3 if name == "read_frame_length"
+  -1
 end
 
 def takes_bytes(name: String) -> Bool
-  return name == "length" or name == "at" or name == "frame" or name.start_with?("read_")
+  name == "length" or name == "at" or name == "frame" or name.start_with?("read_")
 end
 
 # The bytes of a comma list (`-` for none), or an error.
 def parse_bytes(text: String) -> Result[Bytes]
-  if text == "-"
-    return Bytes.from_list([])
-  end
+  return Bytes.from_list([]) if text == "-"
   items: List[Int] = []
   for part in text.split(",")
     items = items.push(try part.to_i)
   end
-  return Bytes.from_list(items)
+  Bytes.from_list(items)
 end
 
 # Checks and parses a case, then calls its builtin. Only the `call_` functions
 # may halt.
 def run_case(name: String, args: List[String]) -> String
-  if name == "from_list" or name == "unwrap" or name == "plus"
-    return run_list_case(name, args)
-  end
-  if arity(name) < 0 or args.size != arity(name)
-    return "harness bad case: #{name} with #{args.size} arguments"
-  end
+  return run_list_case(name, args) if name == "from_list" or name == "unwrap" or name == "plus"
+  return "harness bad case: #{name} with #{args.size} arguments" if arity(name) < 0 or args.size != arity(name)
   ints: List[Int] = []
   first = 0
   data = Bytes.from_list([]).unwrap!
   if takes_bytes(name)
     parsed = parse_bytes(args[0])
-    if not parsed.ok?
-      return "harness bad bytes: #{args[0]}"
-    end
+    return "harness bad bytes: #{args[0]}" if not parsed.ok?
     data = parsed.unwrap!
     first = 1
   end
   for k in first...args.size
     value = args[k].to_i
-    if not value.ok?
-      return "harness bad Int: #{args[k]}"
-    end
+    return "harness bad Int: #{args[k]}" if not value.ok?
     ints = ints.push(value.unwrap!)
   end
   if name == "length"
@@ -427,10 +381,42 @@ def run_case(name: String, args: List[String]) -> String
     return call_frame(data)
   elsif name == "from_int"
     return call_from_int(ints[0])
+  elsif name == "wrap_uint8"
+    return call_wrap_uint8(ints[0])
+  elsif name == "wrap_uint16"
+    return call_wrap_uint16(ints[0])
+  elsif name == "wrap_uint32"
+    return call_wrap_uint32(ints[0])
+  elsif name == "wrap_uint64"
+    return call_wrap_uint64(ints[0])
+  elsif name == "wrap_int8"
+    return call_wrap_int8(ints[0])
+  elsif name == "wrap_int16"
+    return call_wrap_int16(ints[0])
+  elsif name == "wrap_int32"
+    return call_wrap_int32(ints[0])
+  elsif name == "uint8_to_i"
+    return call_uint8_to_i(ints[0])
+  elsif name == "uint16_to_i"
+    return call_uint16_to_i(ints[0])
+  elsif name == "uint32_to_i"
+    return call_uint32_to_i(ints[0])
+  elsif name == "int8_to_i"
+    return call_int8_to_i(ints[0])
+  elsif name == "int16_to_i"
+    return call_int16_to_i(ints[0])
+  elsif name == "int32_to_i"
+    return call_int32_to_i(ints[0])
+  elsif name == "uint64_to_i"
+    return call_uint64_to_i(ints[0])
   end
   a = ints[0]
   b = ints[1]
-  if name == "add"
+  if name == "uint64_bit_and"
+    return call_uint64_bit_and(a, b)
+  elsif name == "uint64_shift_right"
+    return call_uint64_shift_right(a, b)
+  elsif name == "add"
     return call_add(a, b)
   elsif name == "sub"
     return call_sub(a, b)
@@ -457,7 +443,7 @@ def run_case(name: String, args: List[String]) -> String
   elsif name == "gt"
     return call_gt(a, b)
   end
-  return call_ge(a, b)
+  call_ge(a, b)
 end
 
 def main() -> Void
