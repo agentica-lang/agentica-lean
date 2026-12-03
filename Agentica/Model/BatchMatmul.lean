@@ -68,7 +68,8 @@ theorem map_getD_range (B tail : List Nat) :
 one rank, suit `dot_general` exactly when `B = B'` and `k = k'`. -/
 theorem batch_matmul_dotOk (B B' : List Nat) (m k k' n : Nat) (h : B.length = B'.length) :
     DotOk (B ++ [m, k]) (B' ++ [k', n]) (batch_matmul_batch (B.length + 2))
-        [(batch_matmul_contract (B.length + 2))[0]!] [(batch_matmul_contract (B.length + 2))[1]!] ↔
+        [(batch_matmul_contract (B.length + 2))[0]!]
+        [(batch_matmul_contract (B.length + 2))[1]!] ↔
       B = B' ∧ k = k' := by
   show DotOk _ _ _ [B.length + 1] [B.length] ↔ _
   simp only [batch_matmul_batch, Nat.add_sub_cancel]
