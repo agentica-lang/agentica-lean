@@ -83,6 +83,198 @@ def test_writes_sized_types_and_their_literals() -> Result[Void]
   )
 end
 
+def test_writes_lists_and_a_for_over_a_list() -> Result[Void]
+  source = <<~AGC
+    def strides(shape: List[Int]) -> List[Int]
+      out: List[Int] = []
+      acc = 1
+      for d in shape.reverse
+        out = out.push(acc)
+        acc = acc + d
+      end
+
+      return out if out.include?(0)
+
+      (out + [shape.size]).set(0, shape[1])
+    end
+  AGC
+  text = try translate(source, ["strides"])
+  Test.eq(
+    body(text),
+    <<~LEAN,
+    def strides (shape : List AInt) : M (List AInt) := do
+      let mut out := ([] : List AInt)
+      let mut acc := (Agentica.AInt.ofInt 1)
+      for d in Agentica.List.reverse shape do
+        out := Agentica.List.append out acc
+        acc ← Agentica.AInt.add acc d
+      if Agentica.List.include? out (Agentica.AInt.ofInt 0) then
+        return out
+      let t1 ← Agentica.List.at shape (Agentica.AInt.ofInt 1)
+      Agentica.List.set (Agentica.List.plus out [(Agentica.List.size shape)]) (Agentica.AInt.ofInt 0) t1
+  LEAN
+  )
+end
+
+def test_gives_a_new_value_from_try_in_a_loop() -> Result[Void]
+  source = <<~AGC
+    def step(n: Int) -> Result[Int]
+      return error("negative") if n < 0
+
+      ok(n + 1)
+    end
+
+    def walk(n: Int) -> Result[Int]
+      at = 0
+      for _ in 0..n
+        at = try step(at)
+      end
+
+      ok(at)
+    end
+  AGC
+  text = try translate(source, ["walk"])
+  Test.assert(
+    text.include?(
+      <<~LEAN,
+    def walk (n : AInt) : M (Result AInt) := do
+      let mut «at» := (Agentica.AInt.ofInt 0)
+      for _ in Agentica.Range.inclusive (Agentica.AInt.ofInt 0) n do
+        match ← Agentica.Out.step «at» with
+        | .error e => return .error e
+        | .ok t1 =>
+          «at» := t1
+      return .ok «at»
+  LEAN
+    ),
+    text,
+  )
+end
+
+def test_gives_a_parameter_a_new_value() -> Result[Void]
+  source = <<~AGC
+    def bump(n: Int) -> Int
+      n = n + 1
+      n
+    end
+  AGC
+  text = try translate(source, ["bump"])
+  Test.assert(
+    text.include?(
+      <<~LEAN,
+    def bump (n : AInt) : M AInt := do
+      let mut n := n
+      n ← Agentica.AInt.add n (Agentica.AInt.ofInt 1)
+      return n
+  LEAN
+    ),
+    text,
+  )
+end
+
+def test_refuses_include_on_a_list_of_strings() -> Result[Void]
+  source = <<~AGC
+    def has(xs: List[String]) -> Bool
+      xs.include?("a")
+    end
+  AGC
+  refused(source, ["has"], "include? on a List[String]")
+end
+
+def test_refuses_a_for_over_a_set() -> Result[Void]
+  source = <<~AGC
+    def count(items: Set[Int]) -> Int
+      n = 0
+      for _ in items
+        n = n + 1
+      end
+      n
+    end
+  AGC
+  refused(source, ["count"], "Set")
+end
+
+def test_gives_a_new_value_to_a_local_from_try() -> Result[Void]
+  source = <<~AGC
+    def step(n: Int) -> Result[Int]
+      return error("negative") if n < 0
+
+      ok(n + 1)
+    end
+
+    def walk(start: Int, n: Int) -> Result[Int]
+      at = try step(start)
+      for x in [n]
+        _ = try step(x)
+        at = try step(at)
+      end
+
+      ok(at)
+    end
+  AGC
+  text = try translate(source, ["walk"])
+  Test.assert(
+    text.include?(
+      <<~LEAN,
+    def walk (start n : AInt) : M (Result AInt) := do
+      match ← Agentica.Out.step start with
+      | .error e => return .error e
+      | .ok t1 =>
+        let mut «at» := t1
+        for x in [n] do
+          match ← Agentica.Out.step x with
+          | .error e => return .error e
+          | .ok _ =>
+            match ← Agentica.Out.step «at» with
+            | .error e => return .error e
+            | .ok t2 =>
+              «at» := t2
+        return .ok «at»
+  LEAN
+    ),
+    text,
+  )
+end
+
+def test_ends_a_loop_body_after_a_let() -> Result[Void]
+  source = <<~AGC
+    def check(xs: List[Int]) -> Void
+      for i in 0...xs.size
+        _ = xs[i]
+      end
+    end
+  AGC
+  text = try translate(source, ["check"])
+  Test.assert(text.include?("    let _ ← Agentica.List.at xs i\n    Pure.pure ()\n"), text)
+end
+
+def test_keeps_an_index_as_a_statement() -> Result[Void]
+  source = <<~AGC
+    def check(xs: List[Int]) -> Int
+      for i in 0...3
+        xs[i]
+      end
+      xs.size
+    end
+  AGC
+  text = try translate(source, ["check"])
+  Test.assert(text.include?("    let _ ← Agentica.List.at xs i\n    Pure.pure ()\n"), text)
+end
+
+def test_refuses_a_for_over_bytes() -> Result[Void]
+  source = <<~AGC
+    def total(data: Bytes) -> Int
+      sum = 0
+      for b in data
+        sum = sum + b
+      end
+
+      sum
+    end
+  AGC
+  refused(source, ["total"], "a for over Bytes")
+end
+
 def test_runs_named_arguments_in_source_order() -> Result[Void]
   source = <<~AGC
     def sub2(a: Int, b: Int) -> Int = a - b

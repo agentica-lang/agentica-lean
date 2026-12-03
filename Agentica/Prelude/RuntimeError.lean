@@ -7,8 +7,7 @@ is a value of `RuntimeError`, and code that can halt runs in
 value the program handles, a runtime error ends it.
 
 There is one constructor per diagnostic code of the VM, and nothing else, so
-`RuntimeError.code` is total over VM codes. (The fuel of a translated loop
-runs out in the loop's own type, not here.)
+`RuntimeError.code` is total over VM codes.
 -/
 
 namespace Agentica

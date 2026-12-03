@@ -11,6 +11,7 @@
 # its own `call_` function, so a halt is a result only when its stack reaches
 # one of them (scripts/difftest.py checks).
 import Binary from "std/binary"
+import Loops from "../samples/loops"
 
 def call_add(a: Int, b: Int) -> String = "int #{a + b}"
 
@@ -136,6 +137,32 @@ def call_uint64_bit_and(a: Int, b: Int) -> String = "int #{a.wrap_uint64.bit_and
 
 def call_uint64_shift_right(a: Int, n: Int) -> String = "int #{a.wrap_uint64.shift_right(n)}"
 
+def call_sum_range(a: Int, b: Int) -> String = "int #{Loops.sum_range(a, b)}"
+
+def call_count_even(a: Int, b: Int) -> String = "int #{Loops.count_even(a, b)}"
+
+def call_first_above(a: Int, b: Int) -> String = result_text(Loops.first_above(a, b))
+
+def call_walk(a: Int, b: Int) -> String = result_text(Loops.walk(a, b))
+
+def call_count_inclusive(a: Int, b: Int) -> String = "int #{Loops.count_inclusive(a, b)}"
+
+def call_grow(n: Int, k: Int) -> String = "int #{Loops.grow(n, k)}"
+
+def call_pairs_to(n: Int, bound: Int) -> String = "int #{Loops.pairs_to(n, bound)}"
+
+def call_walk_from(a: Int, b: Int) -> String = result_text(Loops.walk_from(a, b))
+
+def call_twice(xs: List[Int]) -> String = "list #{ints_text(Loops.twice(xs))}"
+
+def call_prefix_sums(xs: List[Int]) -> String = "list #{ints_text(Loops.prefix_sums(xs))}"
+
+def call_index_of(xs: List[Int], v: Int) -> String = "int #{Loops.index_of(xs, v)}"
+
+def call_unique_reversed(xs: List[Int]) -> String = "list #{ints_text(Loops.unique_reversed(xs))}"
+
+def call_bump(xs: List[Int], i: Int) -> String = "list #{ints_text(Loops.bump(xs, i))}"
+
 def call_frame(payload: Bytes) -> String = result_bytes_text(Binary.frame(payload))
 
 def call_length(data: Bytes) -> String = "int #{data.size}"
@@ -212,10 +239,11 @@ def ints_text(items: List[Int]) -> String
   items.map { |n| n.to_s }.join(",")
 end
 
-# The `list_` cases: a list of Ints, then Ints, or a second list for `list_plus`.
+# The `list_` cases and the list loops: a list of Ints, then Ints, or a second
+# list for `list_plus`.
 def run_ints_case(name: String, args: List[String]) -> String
   count = 2
-  if name == "list_size" or name == "list_reverse"
+  if ["list_size", "list_reverse", "prefix_sums", "unique_reversed", "twice"].include?(name)
     count = 1
   elsif name == "list_set"
     count = 3
@@ -242,6 +270,11 @@ def run_ints_case(name: String, args: List[String]) -> String
     "list_append" -> call_list_append(xs, ints[0])
     "list_include" -> call_list_include(xs, ints[0])
     "list_set" -> call_list_set(xs, ints[0], ints[1])
+    "prefix_sums" -> call_prefix_sums(xs)
+    "index_of" -> call_index_of(xs, ints[0])
+    "unique_reversed" -> call_unique_reversed(xs)
+    "bump" -> call_bump(xs, ints[0])
+    "twice" -> call_twice(xs)
     _ -> "harness bad case: #{name}"
   end
 end
@@ -330,7 +363,8 @@ def arity(name: String) -> Int
     "add", "sub", "mul", "div", "mod", "bit_and", "bit_or", "bit_xor", "shift_left", "shift_right",
     "shift_right_unsigned", "eq", "ne", "lt", "le", "gt", "ge", "at", "read_u16_le", "read_u16_be", "read_u32_le",
     "read_u64_le", "read_i64_le", "read_i16_le", "read_i32_le", "read_u8", "read_i8", "read_u32_be", "read_u64_be",
-    "read_i16_be", "read_i32_be", "read_i64_be", "uint64_bit_and", "uint64_shift_right",
+    "read_i16_be", "read_i32_be", "read_i64_be", "uint64_bit_and", "uint64_shift_right", "sum_range", "count_even",
+    "first_above", "walk", "count_inclusive", "grow", "pairs_to", "walk_from",
   ]
 
   return 2 if two.any? do |x| x == name end
@@ -356,7 +390,8 @@ end
 # may halt.
 def run_case(name: String, args: List[String]) -> String
   return run_list_case(name, args) if name == "from_list" or name == "unwrap" or name == "plus"
-  return run_ints_case(name, args) if name.start_with?("list_")
+  list_loops = ["prefix_sums", "index_of", "unique_reversed", "bump", "twice"]
+  return run_ints_case(name, args) if name.start_with?("list_") or list_loops.include?(name)
   return "harness bad case: #{name} with #{args.size} arguments" if arity(name) < 0 or args.size != arity(name)
   ints: List[Int] = []
   first = 0
@@ -473,7 +508,23 @@ def run_case(name: String, args: List[String]) -> String
   end
   a = ints[0]
   b = ints[1]
-  if name == "uint64_bit_and"
+  if name == "sum_range"
+    return call_sum_range(a, b)
+  elsif name == "count_even"
+    return call_count_even(a, b)
+  elsif name == "first_above"
+    return call_first_above(a, b)
+  elsif name == "walk"
+    return call_walk(a, b)
+  elsif name == "count_inclusive"
+    return call_count_inclusive(a, b)
+  elsif name == "grow"
+    return call_grow(a, b)
+  elsif name == "pairs_to"
+    return call_pairs_to(a, b)
+  elsif name == "walk_from"
+    return call_walk_from(a, b)
+  elsif name == "uint64_bit_and"
     return call_uint64_bit_and(a, b)
   elsif name == "uint64_shift_right"
     return call_uint64_shift_right(a, b)
