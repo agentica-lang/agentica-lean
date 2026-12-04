@@ -2,6 +2,8 @@
 
 Translate pure [Agentica](https://github.com/agentica-lang/agentica) functions to Lean 4, and prove things about the translated code.
 
+The docs site: https://www.agentica-lang.com/agentica-lean/
+
 ## What this repo does
 
 The plan is in issue #3, and the design in [docs/translator.md](docs/translator.md). It has three parts:
@@ -18,7 +20,7 @@ A proof here is about the Lean code. It says something about the real program on
 
 - **The translator** writes Lean that means the same as the `.agc` source. It is not proved. CI checks that the committed translation matches its source (a `--check` mode), and a differential test runs the same inputs through the real `agentica` binary and through the Lean code, comparing values and diagnostic codes.
 - **The prelude** models the VM: each builtin in Lean does what the C code does. This is not proved either. The prelude follows the VM code, the builtin catalog and the site page of agentica, and the differential tests check it on their inputs. A bug on an input that no test covers can still pass.
-- **The hand models of StableHLO ops** (`Agentica/Model/Matmul.lean`: `dot_general` on matrices; `Agentica/Model/BatchMatmul.lean`: its shape rules when both sides have the same batch axes, `dotShape` and `DotOk`) are written from the spec. They are not proved, and not yet difftested against ml's reference backend (#41).
+- **The hand models of StableHLO ops** (`Agentica/Model/Matmul.lean`: `dot_general` on matrices; `Agentica/Model/BatchMatmul.lean`: its shape rules when both sides have the same batch axes, `dotShape` and `DotOk`; `Agentica/Model/SlotWrites.lean`: `scatter` with a plain-set update and `dynamic_update_slice` with starts ≥ 0, on a cache by its row-major values, `scatter_writes` and `dus_writes`) are written from the spec. They are not proved. The differential test checks `dot` against ml's `Reference.matmul` on small integer matrices, which floats hold exactly; the other models are checked only by reading.
 - **The Lean kernel** checks every proof (see below).
 
 The ml code translated under `Agentica/Ml/` is the agentica-lang/ml commit in `ml-commit`. A proof about it holds for that commit; moving it is like moving the agentica pin: change the commit, translate again, and fix what breaks.

@@ -21,7 +21,9 @@ SHAPE_ARGS = {
   "gqa_group": "ii", "gqa_kv_head": "ii", "gqa_folded_query": "li", "gqa_scores_shape": "lii", "gqa_full_scores": "li",
   "gqa_context_shape": "lii", "gqa_batch_dims": "", "folded_index": "iiii", "offset": "ll", "matmul_rhs_contract": "b",
   "matmul_lhs_contract": "", "matmul_shape": "lli", "batch_matmul_batch": "i", "batch_matmul_contract": "i",
-  "broadcast_dims": "ii", "broadcast_mismatch": "ll", "dot": "lllli",
+  "broadcast_dims": "ii", "broadcast_mismatch": "ll", "free_slot": "li", "slot_width": "ii", "slot_of_row": "i",
+  "slot_write_index": "ii", "slot_write_axes": "", "slot_prefill_start": "i", "slot_range": "li", "slots_valid": "li",
+  "dot": "lllli",
 }
 
 def call_add(a: Int, b: Int) -> String = "int #{a + b}"
@@ -441,6 +443,24 @@ def call_broadcast_mismatch(from: List[Int], to: List[Int]) -> String
   "int #{ShapeRules.broadcast_mismatch(from, to)}"
 end
 
+def call_free_slot(used: List[Int], capacity: Int) -> String = "int #{ShapeRules.free_slot(used, capacity)}"
+
+def call_slot_width(highest: Int, capacity: Int) -> String = "int #{ShapeRules.slot_width(highest, capacity)}"
+
+def call_slot_of_row(row: Int) -> String = "int #{ShapeRules.slot_of_row(row)}"
+
+def call_slot_write_index(row: Int, position: Int) -> String
+  "list #{ints_text(ShapeRules.slot_write_index(row, position))}"
+end
+
+def call_slot_write_axes() -> String = "list #{ints_text(ShapeRules.slot_write_axes())}"
+
+def call_slot_prefill_start(slot: Int) -> String = "list #{ints_text(ShapeRules.slot_prefill_start(slot))}"
+
+def call_slot_range(shape: List[Int], slot: Int) -> String = "list #{ints_text(ShapeRules.slot_range(shape, slot))}"
+
+def call_slots_valid(slots: List[Int], capacity: Int) -> String = "bool #{ShapeRules.slots_valid(slots, capacity)}"
+
 # The hand model `dot` of Agentica/Model/Matmul.lean against ml's `Reference.matmul`, on Ints that floats hold
 # exactly: on axis 1 the weight is transposed first. The result is the shape, then the values.
 def call_dot(x_shape: List[Int], xs: List[Int], w_shape: List[Int], ws: List[Int], axis: Int) -> String
@@ -504,6 +524,14 @@ def run_shape_case(name: String, args: List[String]) -> String
     "batch_matmul_batch" -> call_batch_matmul_batch(ints[0])
     "batch_matmul_contract" -> call_batch_matmul_contract(ints[0])
     "broadcast_dims" -> call_broadcast_dims(ints[0], ints[1])
+    "free_slot" -> call_free_slot(lists[0], ints[0])
+    "slot_width" -> call_slot_width(ints[0], ints[1])
+    "slot_of_row" -> call_slot_of_row(ints[0])
+    "slot_write_index" -> call_slot_write_index(ints[0], ints[1])
+    "slot_write_axes" -> call_slot_write_axes()
+    "slot_prefill_start" -> call_slot_prefill_start(ints[0])
+    "slot_range" -> call_slot_range(lists[0], ints[0])
+    "slots_valid" -> call_slots_valid(lists[0], ints[0])
     "dot" -> call_dot(lists[0], lists[1], lists[2], lists[3], ints[0])
     _ -> call_broadcast_mismatch(lists[0], lists[1])
   end
