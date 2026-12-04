@@ -379,6 +379,23 @@ def qwenCases : List Case := Id.run do
           [showInts shape, toString hidden, toString lowrank, toString streams]
           (showListM (hc_down_inject_splits (ints shape) (int hidden) (int lowrank)
             (int streams)))]
+  -- Parts that overflow an Int: ml raises RUNTIME-INTEGER-OVERFLOW, not [].
+  let big : Int := 4611686018427387904
+  out := out ++
+    [mk "attn_qkv_gate_splits" [showInts [1, 8], "8", toString big, "1", toString big, "1"]
+      (showListM (attn_qkv_gate_splits (ints [1, 8]) (int 8) (int big) (int 1) (int big) (int 1))),
+     mk "attn_qkv_gate_splits" [showInts [1, 8], "8", "1", "1", toString big, "2"]
+      (showListM (attn_qkv_gate_splits (ints [1, 8]) (int 8) (int 1) (int 1) (int big) (int 2))),
+     mk "ssm_qkv_splits" [showInts [1, 8], toString big, "1", toString big, "1"]
+      (showListM (ssm_qkv_splits (ints [1, 8]) (int big) (int 1) (int big) (int 1))),
+     mk "ssm_beta_alpha_splits" [showInts [1, 8], "8", toString big]
+      (showListM (ssm_beta_alpha_splits (ints [1, 8]) (int 8) (int big))),
+     mk "hc_down_inject_splits" [showInts [3, 8], toString intMax, "1", "2"]
+      (showListM (hc_down_inject_splits (ints [3, 8]) (int intMax) (int 1) (int 2))),
+     mk "hc_down_inject_splits" [showInts [1, 8], "8", toString intMax, "2"]
+      (showListM (hc_down_inject_splits (ints [1, 8]) (int 8) (int intMax) (int 2))),
+     mk "splits_cover?" [showInts [], toString intMin]
+       (showBoolM (splits_cover? (ints []) (int intMin)))]
   let splits : List (List Int) := [[], [0], [0, 4], [0, 4, 4, 2], [0, 4, 5, 2], [0, 4, 3, 2],
     [1, 4], [0, 0, 0, 4], [0, -1, -1, 5], [0, 4, 4], [0, intMax, intMax, 1], [0, 2, 2, 2, 4, 2]]
   for sp in splits do

@@ -2,7 +2,7 @@
 # Axis-0 splits of a merged qwen4exp tensor (ml#582)
 
 A hand model of `splits_cover?` of ml's `ShapeRules`: `[offset, size, ...]`
-pairs that start start 0, follow each other with positive sizes and end start
+pairs that start at 0, follow each other with positive sizes and end at
 `total`.
 
 - G1 `splits_cover_nil`: `[]` never covers;
@@ -21,7 +21,7 @@ def pairs : List Int → List (Int × Int)
   | _ => []
 
 /-- The splits from row `start` on: each pair starts where the last one ended
-and has a positive size, and the last one ends start `total`. -/
+and has a positive size, and the last one ends at `total`. -/
 def cover_from (start total : Int) : List Int → Bool
   | [] => start == total
   | [_] => false
@@ -115,49 +115,6 @@ def hc_down_inject_splits (shape : List Nat) (hidden lowrank streams : Nat) : Li
   if shape = [lowrank + streams, streams * hidden] ∧ 1 ≤ hidden ∧ 1 ≤ lowrank ∧ 2 ≤ streams then
     [0, lowrank, lowrank, streams]
   else []
-
-/-- G4: when a merged tensor's splits are not `[]`, they cover its rows. -/
-theorem splits_partition (s shape : List Nat) (h : s ≠ [])
-    (hs : s = attn_qkv_gate_splits shape hidden k kd v vd ∨ s = ssm_qkv_splits shape k kd v vd ∨
-      s = ssm_beta_alpha_splits shape hidden v ∨
-      s = hc_down_inject_splits shape hidden lowrank streams) :
-    splits_cover (s.map fun n : Nat => (n : Int)) shape[0]! = true := by
-  rcases hs with rfl | rfl | rfl | rfl
-  · unfold attn_qkv_gate_splits at h ⊢
-    split at h
-    · rename_i hc
-      obtain ⟨rfl, hh, hk, hkd, hv, hvd, hd⟩ := hc
-      have hq : 1 ≤ v * vd := Nat.mul_pos hv hvd
-      have := two_parts_cover (p := 2 * k * kd + v * vd) (q := v * vd) (by omega) hq
-      simp only [hh, hk, hkd, hv, hvd, hd, and_self, ↓reduceIte]
-      simpa [Int.natCast_add, Int.add_assoc] using this
-    · simp at h
-  · unfold ssm_qkv_splits at h ⊢
-    split at h
-    · rename_i hc
-      obtain ⟨_, h0, _, hk, hkd, hv, hvd, _⟩ := hc
-      have hp : 1 ≤ 2 * k * kd := Nat.mul_pos (by omega) hkd
-      have hq : 1 ≤ v * vd := Nat.mul_pos hv hvd
-      have := two_parts_cover hp hq
-      simp only [*]
-      simpa [Int.natCast_add] using this
-    · simp at h
-  · unfold ssm_beta_alpha_splits at h ⊢
-    split at h
-    · rename_i hc
-      obtain ⟨rfl, hh, hv⟩ := hc
-      have := two_parts_cover hv hv
-      simp only [hh, hv, and_self, ↓reduceIte]
-      simpa [Int.natCast_add, Nat.two_mul] using this
-    · simp at h
-  · unfold hc_down_inject_splits at h ⊢
-    split at h
-    · rename_i hc
-      obtain ⟨rfl, hh, hl, hs⟩ := hc
-      have := two_parts_cover hl (by omega : 1 ≤ streams)
-      simp only [hh, hl, hs, and_self, ↓reduceIte]
-      simpa [Int.natCast_add] using this
-    · simp at h
 
 example : splits_cover [0, 4, 4, 2] 6 = true := by decide
 example : splits_cover [0, 4, 3, 3] 6 = false := by decide

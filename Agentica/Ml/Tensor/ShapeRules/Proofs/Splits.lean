@@ -10,10 +10,15 @@ import Agentica.Model.Splits
 - `attn_qkv_gate_splits_eq`, `ssm_qkv_splits_eq`, `ssm_beta_alpha_splits_eq`,
   `hc_down_inject_splits_eq`: on natural sizes whose parts fit in an `Int`,
   the translated splits are the models;
-- G1 `*_splits_bad`: a size below 1, of any sign, or a rank other than 2 gives
-  `[]`;
+- G1 `*_splits_bad`: on any `AInt`, a rank other than 2 or a size argument
+  below 1 (`streams` below 2) gives `[]`; a shape that does not match gives
+  `[]` through the links; `splits_cover_nil_eq`: `[]` never covers. Not
+  covered: negative shape entries (difftested), and sizes whose parts overflow
+  an `Int`, where ml raises `RUNTIME-INTEGER-OVERFLOW` instead of returning
+  `[]` (difftested);
 - G4 `*_splits_cover`: a non-empty translated split covers `shape[0]` by the
-  translated `splits_cover?`.
+  translated `splits_cover?`; with `splits_cover_eq` and
+  `Model.cover_partition`, each row of `0...shape[0]` is in exactly one part.
 -/
 
 namespace Agentica.Ml.Tensor.ShapeRules.Proofs
@@ -477,6 +482,13 @@ theorem ssm_qkv_splits_bad (shape : _root_.List AInt) (k kd v vd : AInt)
       · simp only [_root_.List.mem_cons, _root_.List.not_mem_nil, or_false] at hx
         rcases hx with rfl | rfl | rfl | rfl <;> simp [h1] at hc <;> omega
   · simp only [size_ne_two shape hn hl, ↓reduceIte, pure_bind, ite_true_or, Bool.true_or]
+
+/-- G1: `[]` never covers. -/
+theorem splits_cover_nil_eq (total : AInt) : ShapeRules.splits_cover? [] total = pure false := by
+  have h2 : (List.size ([] : _root_.List AInt)).lt (AInt.ofInt 2) = true := by decide
+  unfold ShapeRules.splits_cover?
+  simp only [ite_true_or, h2, Bool.or_true, ↓reduceIte]
+  rfl
 
 /-- Two parts of positive sizes cover their sum by the translated
 `splits_cover?`. -/
