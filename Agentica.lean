@@ -12,6 +12,7 @@ import Agentica.Model.Broadcast
 import Agentica.Model.Gqa
 import Agentica.Model.Matmul
 import Agentica.Model.Offset
+import Agentica.Model.SlotWrites
 import Agentica.Model.Slots
 import Agentica.Prelude.Bytes
 import Agentica.Prelude.Bytes.FromList
