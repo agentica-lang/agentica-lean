@@ -345,11 +345,13 @@ def qwenCases : List Case := Id.run do
   let mut out : List Case := []
   for k in [-1, 0, 1, 2, 3, 4, 16] do
     for v in [-1, 0, 1, 2, 3, 4, 6, 8, 12, 32] do
-      out := out ++ [mk "v_head_order" [toString k, toString v] (showListM (v_head_order (int k) (int v))),
-        mk "v_head_inverse" [toString k, toString v] (showListM (v_head_inverse (int k) (int v)))]
+      out := out ++
+        [mk "v_head_order" [toString k, toString v] (showListM (v_head_order (int k) (int v))),
+         mk "v_head_inverse" [toString k, toString v]
+           (showListM (v_head_inverse (int k) (int v)))]
   let configs : List (Int × Int × Int × Int × Int) :=
-    [(8, 2, 4, 4, 3), (5, 1, 1, 1, 1), (8, 2, 4, 3, 3), (0, 2, 4, 4, 3), (8, 0, 4, 4, 3), (8, 2, 0, 4, 3),
-      (8, 2, 4, 0, 3), (8, 2, 4, 4, 0), (8, -1, 4, 4, 3), (16, 4, 2, 8, 5)]
+    [(8, 2, 4, 4, 3), (5, 1, 1, 1, 1), (8, 2, 4, 3, 3), (0, 2, 4, 4, 3), (8, 0, 4, 4, 3),
+      (8, 2, 0, 4, 3), (8, 2, 4, 0, 3), (8, 2, 4, 4, 0), (8, -1, 4, 4, 3), (16, 4, 2, 8, 5)]
   for (hidden, k, kd, v, vd) in configs do
     let qkv := 2 * k * kd + v * vd
     let gate := v * vd
@@ -357,23 +359,28 @@ def qwenCases : List Case := Id.run do
       for shape in [[rows, hidden], [rows, hidden + 1], [rows], [rows, hidden, 1]] do
         out := out ++ [mk "attn_qkv_gate_splits"
           [showInts shape, toString hidden, toString k, toString kd, toString v, toString vd]
-          (showListM (attn_qkv_gate_splits (ints shape) (int hidden) (int k) (int kd) (int v) (int vd)))]
+          (showListM (attn_qkv_gate_splits (ints shape) (int hidden) (int k) (int kd) (int v)
+            (int vd)))]
     for rows in [2 * k * kd + v * vd, 2 * k * kd + v * vd + 1, 2 * k * kd] do
       for shape in [[rows, hidden], [rows, 0], [rows]] do
-        out := out ++ [mk "ssm_qkv_splits" [showInts shape, toString k, toString kd, toString v, toString vd]
+        out := out ++ [mk "ssm_qkv_splits"
+          [showInts shape, toString k, toString kd, toString v, toString vd]
           (showListM (ssm_qkv_splits (ints shape) (int k) (int kd) (int v) (int vd)))]
     for rows in [2 * v, 2 * v + 1, v] do
       for shape in [[rows, hidden], [rows, hidden - 1], [rows]] do
         out := out ++ [mk "ssm_beta_alpha_splits" [showInts shape, toString hidden, toString v]
           (showListM (ssm_beta_alpha_splits (ints shape) (int hidden) (int v)))]
-  for (hidden, lowrank, streams) in ([(8, 4, 2), (8, 4, 4), (8, 4, 1), (0, 4, 2), (8, 0, 2), (3, 1, 3)] :
-      List (Int × Int × Int)) do
+  let hcs : List (Int × Int × Int) :=
+    [(8, 4, 2), (8, 4, 4), (8, 4, 1), (0, 4, 2), (8, 0, 2), (3, 1, 3)]
+  for (hidden, lowrank, streams) in hcs do
     for rows in [lowrank + streams, lowrank + streams + 1, lowrank] do
       for shape in [[rows, streams * hidden], [rows, hidden], [rows]] do
-        out := out ++ [mk "hc_down_inject_splits" [showInts shape, toString hidden, toString lowrank, toString streams]
-          (showListM (hc_down_inject_splits (ints shape) (int hidden) (int lowrank) (int streams)))]
-  let splits : List (List Int) := [[], [0], [0, 4], [0, 4, 4, 2], [0, 4, 5, 2], [0, 4, 3, 2], [1, 4], [0, 0, 0, 4],
-    [0, -1, -1, 5], [0, 4, 4], [0, intMax, intMax, 1], [0, 2, 2, 2, 4, 2]]
+        out := out ++ [mk "hc_down_inject_splits"
+          [showInts shape, toString hidden, toString lowrank, toString streams]
+          (showListM (hc_down_inject_splits (ints shape) (int hidden) (int lowrank)
+            (int streams)))]
+  let splits : List (List Int) := [[], [0], [0, 4], [0, 4, 4, 2], [0, 4, 5, 2], [0, 4, 3, 2],
+    [1, 4], [0, 0, 0, 4], [0, -1, -1, 5], [0, 4, 4], [0, intMax, intMax, 1], [0, 2, 2, 2, 4, 2]]
   for sp in splits do
     for total in [0, 4, 6, 7, -1] do
       out := out ++ [mk "splits_cover?" [showInts sp, toString total]
@@ -569,14 +576,17 @@ def randomCases (seed : UInt64) (count : Nat) : List Case := Id.run do
        mk "slot_range" [showInts to, toString h] (showListM (slot_range (ints to) (int h))),
        dotCase m.toNat k.toNat n.toNat axis.toNat xv wv,
        mk "v_head_order" [toString vk, toString vv] (showListM (v_head_order (int vk) (int vv))),
-       mk "v_head_inverse" [toString vk, toString vv] (showListM (v_head_inverse (int vk) (int vv))),
+       mk "v_head_inverse" [toString vk, toString vv]
+         (showListM (v_head_inverse (int vk) (int vv))),
        mk "attn_qkv_gate_splits"
-         [showInts [2 * m * k + vv * n + vv * n, axis + 1], toString (axis + 1), toString m, toString k,
-           toString vv, toString n]
-         (showListM (attn_qkv_gate_splits (ints [2 * m * k + vv * n + vv * n, axis + 1]) (int (axis + 1))
-           (int m) (int k) (int vv) (int n))),
-       mk "ssm_qkv_splits" [showInts [2 * vk * k + vv * n, m], toString vk, toString k, toString vv, toString n]
-         (showListM (ssm_qkv_splits (ints [2 * vk * k + vv * n, m]) (int vk) (int k) (int vv) (int n))),
+         [showInts [2 * m * k + vv * n + vv * n, axis + 1], toString (axis + 1), toString m,
+           toString k, toString vv, toString n]
+         (showListM (attn_qkv_gate_splits (ints [2 * m * k + vv * n + vv * n, axis + 1])
+           (int (axis + 1)) (int m) (int k) (int vv) (int n))),
+       mk "ssm_qkv_splits"
+         [showInts [2 * vk * k + vv * n, m], toString vk, toString k, toString vv, toString n]
+         (showListM (ssm_qkv_splits (ints [2 * vk * k + vv * n, m]) (int vk) (int k) (int vv)
+           (int n))),
        mk "ssm_beta_alpha_splits" [showInts [2 * vv, m], toString m, toString vv]
          (showListM (ssm_beta_alpha_splits (ints [2 * vv, m]) (int m) (int vv))),
        mk "hc_down_inject_splits" [showInts [k + vk, vk * m], toString m, toString k, toString vk]
