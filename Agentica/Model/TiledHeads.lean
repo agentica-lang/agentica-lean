@@ -62,7 +62,8 @@ same row-major offset. -/
 def reshape_read (src dst out : List Nat) : List Nat := unoffset src (offset dst out)
 
 /-- The input index that output `out` of `repeated(x, times, tiled: true)`
-reads, for `x` of shape `[T, heads, W]`. -/
+reads, for `x` of shape `[T, heads, W]`. `repeated` returns `x` itself when
+`times = 1`; `tiled_read_eq` covers it, since `j % heads = j` for `j < heads`. -/
 def tiled_read (T times heads W : Nat) (out : List Nat) : List Nat :=
   reshape_read [T, heads, W] [T, 1, heads, W]
     (source [T, 1, heads, W] [T, times, heads, W]

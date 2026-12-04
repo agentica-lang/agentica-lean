@@ -9,13 +9,17 @@ their values, `vals`), give the models of `Agentica/Model/Ple.lean` when the
 sum or product they return fits in an `Int`:
 
 - `ple_table_offset_eq`, `ple_row_bytes_eq`, `ple_row_offset_eq`,
-  `ple_row_id_eq`, `ple_bad_head_eq` (each sum `offsets[k] + sizes[k]` fits)
+  `ple_row_id_eq`, `ple_bad_head_eq` (the sum `offsets[k] + sizes[k]` of
+  every head with `offsets[k] ≥ 0` and `sizes[k] ≥ 1` fits, not only the
+  heads up to the first bad one)
   and `ple_row_ids_valid_eq` (always); `ple_row_ids_valid_true`: it answers
   `true` exactly when every id lies in `0...rows`;
 - `ple_table_offset_overflow`, `ple_row_offset_overflow`: when the result
   does not fit, ml raises `RUNTIME-INTEGER-OVERFLOW`, never a wrapped offset.
   The other overflows (`ple_row_bytes`, `ple_row_id`, `ple_bad_head`) raise
-  too, by the same prelude `+` and `*`; they are only difftested.
+  too, by the same prelude `+` and `*`; they are only difftested. A head
+  `[I64_MAX, +1)` makes `ple_bad_head` raise instead of answering `0`
+  (ml#593).
 -/
 
 namespace Agentica.Ml.Tensor.ShapeRules.Proofs
@@ -236,8 +240,8 @@ theorem ple_row_ids_valid_true (ids : _root_.List AInt) (rows : AInt) :
   rw [ple_row_ids_valid_eq, ← e]
   exact ⟨fun h => Except.ok.inj h, fun h => by unfold vals; rw [h]⟩
 
-/-- The translated `ple_bad_head` is the model when the sum of each head that
-reaches it fits. -/
+/-- The translated `ple_bad_head` is the model when the sum of every head with
+`offset ≥ 0` and `size ≥ 1` fits. -/
 theorem ple_bad_head_eq (offsets sizes : _root_.List AInt) (rows : AInt)
     (hl : offsets.length < 2 ^ 63) (hl' : sizes.length < 2 ^ 63)
     (hfit : ∀ k (h1 : k < offsets.length) (h2 : k < sizes.length), 0 ≤ offsets[k].bits.toInt →
