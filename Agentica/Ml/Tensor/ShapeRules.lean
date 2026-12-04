@@ -309,9 +309,12 @@ def tiled_key_heads (k_heads v_heads : AInt) : M (List AInt) := do
   return out
 
 def ple_table_offset (base start : AInt) : M AInt := do
-  if (if Agentica.AInt.lt base (Agentica.AInt.ofInt 0) then true else Agentica.AInt.lt start (Agentica.AInt.ofInt 0)) then
-    let t1 ← Agentica.AInt.neg (Agentica.AInt.ofInt 1)
-    return t1
+  let t2 ← if (if Agentica.AInt.lt base (Agentica.AInt.ofInt 0) then true else Agentica.AInt.lt start (Agentica.AInt.ofInt 0)) then Pure.pure true else do
+    let t1 ← Agentica.AInt.sub (Agentica.AInt.ofInt 9223372036854775807) start
+    Pure.pure (Agentica.AInt.gt base t1)
+  if t2 then
+    let t3 ← Agentica.AInt.neg (Agentica.AInt.ofInt 1)
+    return t3
   Agentica.AInt.add base start
 
 def ple_row_bytes (width block_values block_bytes : AInt) : M AInt := do
@@ -320,15 +323,23 @@ def ple_row_bytes (width block_values block_bytes : AInt) : M AInt := do
     Pure.pure (Agentica.AInt.ne t1 (Agentica.AInt.ofInt 0))
   if t2 then
     return (Agentica.AInt.ofInt 0)
-  let t3 ← Agentica.AInt.div width block_values
-  Agentica.AInt.mul t3 block_bytes
+  let blocks ← Agentica.AInt.div width block_values
+  let t3 ← Agentica.AInt.div (Agentica.AInt.ofInt 9223372036854775807) block_bytes
+  if Agentica.AInt.gt blocks t3 then
+    return (Agentica.AInt.ofInt 0)
+  Agentica.AInt.mul blocks block_bytes
 
 def ple_row_offset (table_offset row_bytes row_id : AInt) : M AInt := do
   if (if (if Agentica.AInt.lt table_offset (Agentica.AInt.ofInt 0) then true else Agentica.AInt.lt row_bytes (Agentica.AInt.ofInt 1)) then true else Agentica.AInt.lt row_id (Agentica.AInt.ofInt 0)) then
     let t1 ← Agentica.AInt.neg (Agentica.AInt.ofInt 1)
     return t1
-  let t2 ← Agentica.AInt.mul row_id row_bytes
-  Agentica.AInt.add table_offset t2
+  let t2 ← Agentica.AInt.sub (Agentica.AInt.ofInt 9223372036854775807) table_offset
+  let t3 ← Agentica.AInt.div t2 row_bytes
+  if Agentica.AInt.gt row_id t3 then
+    let t4 ← Agentica.AInt.neg (Agentica.AInt.ofInt 1)
+    return t4
+  let t5 ← Agentica.AInt.mul row_id row_bytes
+  Agentica.AInt.add table_offset t5
 
 def ple_bad_head (offsets sizes : List AInt) (rows : AInt) : M AInt := do
   if (if (if Agentica.AInt.eq (Agentica.List.size offsets) (Agentica.AInt.ofInt 0) then true else Agentica.AInt.ne (Agentica.List.size offsets) (Agentica.List.size sizes)) then true else Agentica.AInt.lt rows (Agentica.AInt.ofInt 1)) then
@@ -341,8 +352,8 @@ def ple_bad_head (offsets sizes : List AInt) (rows : AInt) : M AInt := do
     let t7 ← if t3 then Pure.pure true else do
       let t4 ← Agentica.List.at offsets k
       let t5 ← Agentica.List.at sizes k
-      let t6 ← Agentica.AInt.add t4 t5
-      Pure.pure (Agentica.AInt.gt t6 rows)
+      let t6 ← Agentica.AInt.sub rows t5
+      Pure.pure (Agentica.AInt.gt t4 t6)
     if t7 then
       return k
   Agentica.AInt.neg (Agentica.AInt.ofInt 1)
@@ -352,7 +363,12 @@ def ple_row_id (mixed head_size head_offset : AInt) : M AInt := do
     let t1 ← Agentica.AInt.neg (Agentica.AInt.ofInt 1)
     return t1
   let t2 ← Agentica.AInt.mod mixed head_size
-  Agentica.AInt.add t2 head_offset
+  let t3 ← Agentica.AInt.sub (Agentica.AInt.ofInt 9223372036854775807) t2
+  if Agentica.AInt.gt head_offset t3 then
+    let t4 ← Agentica.AInt.neg (Agentica.AInt.ofInt 1)
+    return t4
+  let t5 ← Agentica.AInt.mod mixed head_size
+  Agentica.AInt.add t5 head_offset
 
 def ple_row_ids_valid? (ids : List AInt) (rows : AInt) : M Bool := do
   if Agentica.AInt.lt rows (Agentica.AInt.ofInt 1) then

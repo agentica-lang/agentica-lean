@@ -429,7 +429,8 @@ def pleCases : List Case := Id.run do
           (showM (ple_row_offset (int t) (int rb) (int id)))]
   let heads : List (List Int × List Int) := [([], []), ([0], [4]), ([0, 4], [4, 4]), ([0, 4], [4, 5]),
     ([0, 4], [0, 4]), ([0, -1], [4, 4]), ([0, 4], [4]), ([intMax], [1]), ([0, intMax], [9, 1]),
-    ([1, 2, 3], [7, 6, 5]), ([0, 0, 0], [8, 8, 8]), ([0], [intMin])]
+    ([1, 2, 3], [7, 6, 5]), ([0, 0, 0], [8, 8, 8]), ([0], [intMin]),
+    ([4], [intMax]), ([0, 7], [8, intMax]), ([intMax - 1], [1]), ([intMax - 1], [2])]
   for (o, z) in heads do
     for rows in [-1, 0, 4, 8, 9, intMax] do
       out := out ++ [mk "ple_bad_head" [showInts o, showInts z, toString rows]
@@ -439,6 +440,15 @@ def pleCases : List Case := Id.run do
       for o in [-1, 0, 3, intMax] do
         out := out ++ [mk "ple_row_id" [toString m, toString z, toString o]
           (showM (ple_row_id (int m) (int z) (int o)))]
+  for (w, bv, bb) in [(intMax, 1, 1), (intMax - 1, 2, 3)] do
+    out := out ++ [mk "ple_row_bytes" [toString w, toString bv, toString bb]
+      (showM (ple_row_bytes (int w) (int bv) (int bb)))]
+  for (t, rb, id) in [(intMax - 88, 88, 1), (intMax - 87, 88, 1)] do
+    out := out ++ [mk "ple_row_offset" [toString t, toString rb, toString id]
+      (showM (ple_row_offset (int t) (int rb) (int id)))]
+  for o in [intMax - 5, intMax - 4] do
+    out := out ++ [mk "ple_row_id" ["5", "10", toString o]
+      (showM (ple_row_id (int 5) (int 10) (int o)))]
   for ids in [[], [0], [0, 7], [-1], [8], [3, 8], [intMin], [intMax]] do
     for rows in [-1, 0, 1, 8, 9] do
       out := out ++ [mk "ple_row_ids_valid?" [showInts ids, toString rows]
