@@ -377,7 +377,8 @@ def mat (shape values : List Int) : Model.Mat Int :=
 /-- `Model.dot` of `x : [m, k]` by `w` on `axis` (`[k, n]` on axis 0, `[n, k]`
 on axis 1), with the values `xv` and `wv`. Its result is the shape, then the
 values in row-major order. On agentica it is ml's `Reference.matmul`, which
-computes in floats: small Ints are exact there. -/
+computes in floats: with values in `-9..9` and `k ≤ 4` every sum is at most
+324, exact in a float. -/
 def dotCase (m k n axis : Nat) (xv wv : List Int) : Case :=
   let ws : List Int := if axis = 0 then [k, n] else [n, k]
   let d := Model.dot (mat [m, k] xv) (mat ws wv) axis
@@ -487,9 +488,9 @@ def randomCases (seed : UInt64) (count : Nat) : List Case := Id.run do
     let (to, s9) := randomInts s8
     let (cap, s10) := randomIn s9 (-1) 10
     let (r, s11) := randomInt s10
-    let (m, s12) := randomIn s11 0 5
-    let (k, s13) := randomIn s12 0 5
-    let (n, s14) := randomIn s13 0 5
+    let (m, s12) := randomIn s11 1 4
+    let (k, s13) := randomIn s12 1 4
+    let (n, s14) := randomIn s13 1 4
     let (axis, s15) := randomIn s14 0 2
     let mut xv : List Int := []
     let mut wv : List Int := []

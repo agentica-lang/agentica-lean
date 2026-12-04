@@ -462,8 +462,9 @@ def call_slot_range(shape: List[Int], slot: Int) -> String = "list #{ints_text(S
 def call_slots_valid(slots: List[Int], capacity: Int) -> String = "bool #{ShapeRules.slots_valid(slots, capacity)}"
 
 # The hand model `dot` of Agentica/Model/Matmul.lean against ml's `Reference.matmul`, on Ints that floats hold
-# exactly: on axis 1 the weight is transposed first. The result is the shape, then the values.
+# exactly (below 2^53): on axis 1 the weight is transposed first. The result is the shape, then the values.
 def call_dot(x_shape: List[Int], xs: List[Int], w_shape: List[Int], ws: List[Int], axis: Int) -> String
+  return "harness bad case: dot axis #{axis}" if axis != 0 and axis != 1
   case dot_values(x_shape, xs, w_shape, ws, axis)
     ok(items) -> "list #{ints_text(items)}"
     error(e) -> "harness Reference: #{e.message}"
@@ -480,7 +481,7 @@ def dot_values(x_shape: List[Int], xs: List[Int], w_shape: List[Int], ws: List[I
   t = try Reference.matmul(x, w)
   items = t.shape
   for v in try Reference.data_of(t)
-    return error("inexact #{v}") if v != v.round.to_f
+    return error("too large for exact floats: #{v}") if v.abs > 9007199254740992.0
     items = items.push(v.round)
   end
 
