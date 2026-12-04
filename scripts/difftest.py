@@ -39,11 +39,13 @@ FUNCTIONS = {
     "gqa_group", "gqa_kv_head", "gqa_folded_query", "gqa_scores_shape", "gqa_full_scores",
     "gqa_context_shape", "gqa_batch_dims", "folded_index", "offset", "matmul_rhs_contract",
     "matmul_lhs_contract", "matmul_shape", "batch_matmul_batch", "batch_matmul_contract",
-    "broadcast_dims", "broadcast_mismatch",
+    "broadcast_dims", "broadcast_mismatch", "free_slot", "slot_width", "slot_of_row",
+    "slot_write_index", "slot_write_axes", "slot_prefill_start", "slot_range", "slots_valid",
 }
 MIN_CASES = 40
 # Functions with fewer possible inputs than MIN_CASES: every input is a case.
-FEW_INPUTS = {"gqa_batch_dims": 1, "matmul_lhs_contract": 1, "matmul_rhs_contract": 2}
+FEW_INPUTS = {"gqa_batch_dims": 1, "matmul_lhs_contract": 1, "matmul_rhs_contract": 2,
+              "slot_write_axes": 1}
 
 # The functions of diff/run.agc. A halt is a result only when the first of
 # them on the stack (from the top; frames of std/ come before) is a `call_`
