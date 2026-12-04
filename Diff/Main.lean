@@ -404,6 +404,47 @@ def qwenCases : List Case := Id.run do
         (showBoolM (splits_cover? (ints sp) (int total)))]
   return out
 
+/-- The tiled key heads and the PLE addressing of ml#583: every check, the
+overflow edges of the sums and products, and heads that leave the table. -/
+def pleCases : List Case := Id.run do
+  let mut out : List Case := []
+  for j in [-1, 0, 1, 5, 7, intMax, intMin] do
+    for k in [-1, 0, 1, 2, 3, intMax] do
+      out := out ++ [mk "tiled_key_head" [toString j, toString k] (showM (tiled_key_head (int j) (int k)))]
+  for k in [-1, 0, 1, 2, 3, 4] do
+    for v in [-1, 0, 1, 2, 4, 6, 8, 12] do
+      out := out ++ [mk "tiled_key_heads" [toString k, toString v] (showListM (tiled_key_heads (int k) (int v)))]
+  for a in [-1, 0, 5, intMax - 5, intMax, intMin] do
+    for b in [-1, 0, 5, 6, intMax, intMin] do
+      out := out ++ [mk "ple_table_offset" [toString a, toString b] (showM (ple_table_offset (int a) (int b)))]
+  for w in [-1, 0, 1, 32, 33, 256] do
+    for bv in [-1, 0, 1, 32] do
+      for bb in [0, 1, 34, intMax] do
+        out := out ++ [mk "ple_row_bytes" [toString w, toString bv, toString bb]
+          (showM (ple_row_bytes (int w) (int bv) (int bb)))]
+  for t in [-1, 0, 100, intMax] do
+    for rb in [0, 1, 34, intMax] do
+      for id in [-1, 0, 3, intMax] do
+        out := out ++ [mk "ple_row_offset" [toString t, toString rb, toString id]
+          (showM (ple_row_offset (int t) (int rb) (int id)))]
+  let heads : List (List Int × List Int) := [([], []), ([0], [4]), ([0, 4], [4, 4]), ([0, 4], [4, 5]),
+    ([0, 4], [0, 4]), ([0, -1], [4, 4]), ([0, 4], [4]), ([intMax], [1]), ([0, intMax], [9, 1]),
+    ([1, 2, 3], [7, 6, 5]), ([0, 0, 0], [8, 8, 8]), ([0], [intMin])]
+  for (o, z) in heads do
+    for rows in [-1, 0, 4, 8, 9, intMax] do
+      out := out ++ [mk "ple_bad_head" [showInts o, showInts z, toString rows]
+        (showM (ple_bad_head (ints o) (ints z) (int rows)))]
+  for m in [-1, 0, 7, intMax] do
+    for z in [-1, 0, 1, 5] do
+      for o in [-1, 0, 3, intMax] do
+        out := out ++ [mk "ple_row_id" [toString m, toString z, toString o]
+          (showM (ple_row_id (int m) (int z) (int o)))]
+  for ids in [[], [0], [0, 7], [-1], [8], [3, 8], [intMin], [intMax]] do
+    for rows in [-1, 0, 1, 8, 9] do
+      out := out ++ [mk "ple_row_ids_valid?" [showInts ids, toString rows]
+        (showBoolM (ple_row_ids_valid? (ints ids) (int rows)))]
+  return out
+
 /-- The slot cache rules: small capacities (the model lists the range), and
 the edges of the arithmetic of `slot_range`. -/
 def slotCases : List Case := Id.run do
@@ -521,7 +562,7 @@ def cases : List Case := Id.run do
     for b in [[3], [2, 3], [4, 3], [4, 1, 3], [5, 6, 7], []] do
       out := out ++ [mk "broadcast_mismatch" [showInts a, showInts b]
           (showM (broadcast_mismatch (ints a) (ints b)))]
-  out := out ++ slotCases ++ qwenCases
+  out := out ++ slotCases ++ qwenCases ++ pleCases
   for (m, k, n) in [(2, 3, 2), (1, 1, 1), (3, 2, 4), (0, 2, 3), (2, 0, 3), (3, 2, 0)] do
     for axis in [0, 1] do
       out := out ++ [dotCase m k n axis (counting (m * k) 1) (counting (k * n) 7)]
@@ -571,6 +612,11 @@ def randomCases (seed : UInt64) (count : Nat) : List Case := Id.run do
       wv := wv ++ [v]
       t := t1
     s := t
+    -- Heads laid end to end (a size 0 now and then), in a table a few rows
+    -- short or long, so that some cases pass every check.
+    let pleSizes := q.map (· % 4)
+    let pleOffsets := (pleSizes.foldl (fun (acc : List Int × Int) z => (acc.1 ++ [acc.2], acc.2 + z)) ([], 0)).1
+    let pleRows := pleSizes.foldl (· + ·) 0 + cap - 2
     out := out ++
       [mk "offset" [showInts shape, showInts index] (showM (offset (ints shape) (ints index))),
        mk "folded_index" [toString h, toString i, toString g, toString seq]
@@ -608,7 +654,22 @@ def randomCases (seed : UInt64) (count : Nat) : List Case := Id.run do
          (showListM (ssm_beta_alpha_splits (ints [2 * vv, m]) (int m) (int vv))),
        mk "hc_down_inject_splits" [showInts [k + vk, vk * m], toString m, toString k, toString vk]
          (showListM (hc_down_inject_splits (ints [k + vk, vk * m]) (int m) (int k) (int vk))),
-       mk "splits_cover?" [showInts q, toString vv] (showBoolM (splits_cover? (ints q) (int vv)))]
+       mk "splits_cover?" [showInts q, toString vv] (showBoolM (splits_cover? (ints q) (int vv))),
+       mk "tiled_key_head" [toString h, toString vk] (showM (tiled_key_head (int h) (int vk))),
+       mk "tiled_key_heads" [toString vk, toString vv] (showListM (tiled_key_heads (int vk) (int vv))),
+       mk "ple_table_offset" [toString r, toString h] (showM (ple_table_offset (int r) (int h))),
+       mk "ple_row_bytes" [toString (vv * n), toString n, toString r]
+         (showM (ple_row_bytes (int (vv * n)) (int n) (int r))),
+       mk "ple_row_offset" [toString h, toString (m + k), toString r]
+         (showM (ple_row_offset (int h) (int (m + k)) (int r))),
+       mk "ple_bad_head" [showInts q, showInts to, toString cap]
+         (showM (ple_bad_head (ints q) (ints to) (int cap))),
+       mk "ple_bad_head" [showInts pleOffsets, showInts pleSizes, toString pleRows]
+         (showM (ple_bad_head (ints pleOffsets) (ints pleSizes) (int pleRows))),
+       mk "ple_row_ids_valid?" [showInts (q.map (· % 10)), toString cap]
+         (showBoolM (ple_row_ids_valid? (ints (q.map (· % 10))) (int cap))),
+       mk "ple_row_id" [toString r, toString vv, toString h] (showM (ple_row_id (int r) (int vv) (int h))),
+       mk "ple_row_ids_valid?" [showInts q, toString vv] (showBoolM (ple_row_ids_valid? (ints q) (int vv)))]
   return out
 
 end Shape

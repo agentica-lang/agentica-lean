@@ -45,8 +45,10 @@ Agentica/        the checked Lean code: Prelude/ (the model of the VM),
                  shapes), BatchMatmul (the dot_general shape rules, the
                  batch_matmul axes), Slots (the slot cache of a batch),
                  SlotWrites (scatter and dynamic_update_slice on it),
-                 VHeads (the qwen4exp V head order) and Splits (the
-                 axis-0 splits of its merged tensors)
+                 VHeads (the qwen4exp V head order), Splits (the
+                 axis-0 splits of its merged tensors), TiledHeads (the
+                 key head of a tiled V head) and Ple (the PLE table
+                 addressing)
   Std/Binary/Proofs/  theorems about the generated code, by hand
 ml-commit        the agentica-lang/ml commit that Agentica/Ml/ translates
 scripts/ml.sh    puts that commit in vendor/ml (not committed); run it

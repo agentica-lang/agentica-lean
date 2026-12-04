@@ -290,4 +290,76 @@ def splits_cover? (splits : List AInt) (total : AInt) : M Bool := do
     «at» ← Agentica.AInt.add «at» size
   return Agentica.AInt.eq «at» total
 
+def tiled_key_head (v_index k_heads : AInt) : M AInt := do
+  if (if Agentica.AInt.lt v_index (Agentica.AInt.ofInt 0) then true else Agentica.AInt.lt k_heads (Agentica.AInt.ofInt 1)) then
+    let t1 ← Agentica.AInt.neg (Agentica.AInt.ofInt 1)
+    return t1
+  Agentica.AInt.mod v_index k_heads
+
+def tiled_key_heads (k_heads v_heads : AInt) : M (List AInt) := do
+  let t2 ← if (if Agentica.AInt.lt k_heads (Agentica.AInt.ofInt 1) then true else Agentica.AInt.lt v_heads (Agentica.AInt.ofInt 1)) then Pure.pure true else do
+    let t1 ← Agentica.AInt.mod v_heads k_heads
+    Pure.pure (Agentica.AInt.ne t1 (Agentica.AInt.ofInt 0))
+  if t2 then
+    return ([] : List AInt)
+  let mut out := ([] : List AInt)
+  for v in Agentica.Range.exclusive (Agentica.AInt.ofInt 0) v_heads do
+    let t3 ← Agentica.Ml.Tensor.ShapeRules.tiled_key_head v k_heads
+    out := Agentica.List.append out t3
+  return out
+
+def ple_table_offset (base start : AInt) : M AInt := do
+  if (if Agentica.AInt.lt base (Agentica.AInt.ofInt 0) then true else Agentica.AInt.lt start (Agentica.AInt.ofInt 0)) then
+    let t1 ← Agentica.AInt.neg (Agentica.AInt.ofInt 1)
+    return t1
+  Agentica.AInt.add base start
+
+def ple_row_bytes (width block_values block_bytes : AInt) : M AInt := do
+  let t2 ← if (if (if Agentica.AInt.lt width (Agentica.AInt.ofInt 1) then true else Agentica.AInt.lt block_values (Agentica.AInt.ofInt 1)) then true else Agentica.AInt.lt block_bytes (Agentica.AInt.ofInt 1)) then Pure.pure true else do
+    let t1 ← Agentica.AInt.mod width block_values
+    Pure.pure (Agentica.AInt.ne t1 (Agentica.AInt.ofInt 0))
+  if t2 then
+    return (Agentica.AInt.ofInt 0)
+  let t3 ← Agentica.AInt.div width block_values
+  Agentica.AInt.mul t3 block_bytes
+
+def ple_row_offset (table_offset row_bytes row_id : AInt) : M AInt := do
+  if (if (if Agentica.AInt.lt table_offset (Agentica.AInt.ofInt 0) then true else Agentica.AInt.lt row_bytes (Agentica.AInt.ofInt 1)) then true else Agentica.AInt.lt row_id (Agentica.AInt.ofInt 0)) then
+    let t1 ← Agentica.AInt.neg (Agentica.AInt.ofInt 1)
+    return t1
+  let t2 ← Agentica.AInt.mul row_id row_bytes
+  Agentica.AInt.add table_offset t2
+
+def ple_bad_head (offsets sizes : List AInt) (rows : AInt) : M AInt := do
+  if (if (if Agentica.AInt.eq (Agentica.List.size offsets) (Agentica.AInt.ofInt 0) then true else Agentica.AInt.ne (Agentica.List.size offsets) (Agentica.List.size sizes)) then true else Agentica.AInt.lt rows (Agentica.AInt.ofInt 1)) then
+    return (Agentica.AInt.ofInt 0)
+  for k in Agentica.Range.exclusive (Agentica.AInt.ofInt 0) (Agentica.List.size offsets) do
+    let t1 ← Agentica.List.at sizes k
+    let t3 ← if Agentica.AInt.lt t1 (Agentica.AInt.ofInt 1) then Pure.pure true else do
+      let t2 ← Agentica.List.at offsets k
+      Pure.pure (Agentica.AInt.lt t2 (Agentica.AInt.ofInt 0))
+    let t7 ← if t3 then Pure.pure true else do
+      let t4 ← Agentica.List.at offsets k
+      let t5 ← Agentica.List.at sizes k
+      let t6 ← Agentica.AInt.add t4 t5
+      Pure.pure (Agentica.AInt.gt t6 rows)
+    if t7 then
+      return k
+  Agentica.AInt.neg (Agentica.AInt.ofInt 1)
+
+def ple_row_id (mixed head_size head_offset : AInt) : M AInt := do
+  if (if (if Agentica.AInt.lt mixed (Agentica.AInt.ofInt 0) then true else Agentica.AInt.lt head_size (Agentica.AInt.ofInt 1)) then true else Agentica.AInt.lt head_offset (Agentica.AInt.ofInt 0)) then
+    let t1 ← Agentica.AInt.neg (Agentica.AInt.ofInt 1)
+    return t1
+  let t2 ← Agentica.AInt.mod mixed head_size
+  Agentica.AInt.add t2 head_offset
+
+def ple_row_ids_valid? (ids : List AInt) (rows : AInt) : M Bool := do
+  if Agentica.AInt.lt rows (Agentica.AInt.ofInt 1) then
+    return false
+  for id in ids do
+    if (if Agentica.AInt.lt id (Agentica.AInt.ofInt 0) then true else Agentica.AInt.ge id rows) then
+      return false
+  return true
+
 end Agentica.Ml.Tensor.ShapeRules

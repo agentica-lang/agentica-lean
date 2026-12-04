@@ -25,6 +25,8 @@ SHAPE_ARGS = {
   "slot_write_index": "ii", "slot_write_axes": "", "slot_prefill_start": "i", "slot_range": "li", "slots_valid": "li",
   "dot": "lllli", "v_head_order": "ii", "v_head_inverse": "ii", "attn_qkv_gate_splits": "liiiii",
   "ssm_qkv_splits": "liiii", "ssm_beta_alpha_splits": "lii", "hc_down_inject_splits": "liii", "splits_cover?": "li",
+  "tiled_key_head": "ii", "tiled_key_heads": "ii", "ple_table_offset": "ii", "ple_row_bytes": "iii",
+  "ple_row_offset": "iii", "ple_bad_head": "lli", "ple_row_id": "iii", "ple_row_ids_valid?": "li",
 }
 
 def call_add(a: Int, b: Int) -> String = "int #{a + b}"
@@ -484,6 +486,30 @@ end
 
 def call_splits_cover(splits: List[Int], total: Int) -> String = "bool #{ShapeRules.splits_cover?(splits, total)}"
 
+def call_tiled_key_head(v_index: Int, k_heads: Int) -> String = "int #{ShapeRules.tiled_key_head(v_index, k_heads)}"
+
+def call_tiled_key_heads(k: Int, v: Int) -> String = "list #{ints_text(ShapeRules.tiled_key_heads(k, v))}"
+
+def call_ple_table_offset(base: Int, start: Int) -> String = "int #{ShapeRules.ple_table_offset(base, start)}"
+
+def call_ple_row_bytes(width: Int, block_values: Int, block_bytes: Int) -> String
+  "int #{ShapeRules.ple_row_bytes(width, block_values, block_bytes)}"
+end
+
+def call_ple_row_offset(table_offset: Int, row_bytes: Int, row_id: Int) -> String
+  "int #{ShapeRules.ple_row_offset(table_offset, row_bytes, row_id)}"
+end
+
+def call_ple_bad_head(offsets: List[Int], sizes: List[Int], rows: Int) -> String
+  "int #{ShapeRules.ple_bad_head(offsets, sizes, rows)}"
+end
+
+def call_ple_row_id(mixed: Int, head_size: Int, head_offset: Int) -> String
+  "int #{ShapeRules.ple_row_id(mixed, head_size, head_offset)}"
+end
+
+def call_ple_row_ids_valid(ids: List[Int], rows: Int) -> String = "bool #{ShapeRules.ple_row_ids_valid?(ids, rows)}"
+
 # The hand model `dot` of Agentica/Model/Matmul.lean against ml's `Reference.matmul`, on Ints that floats hold
 # exactly (below 2^53): on axis 1 the weight is transposed first. The result is the shape, then the values.
 def call_dot(x_shape: List[Int], xs: List[Int], w_shape: List[Int], ws: List[Int], axis: Int) -> String
@@ -563,6 +589,14 @@ def run_shape_case(name: String, args: List[String]) -> String
     "ssm_beta_alpha_splits" -> call_ssm_beta_alpha_splits(lists[0], ints[0], ints[1])
     "hc_down_inject_splits" -> call_hc_down_inject_splits(lists[0], ints[0], ints[1], ints[2])
     "splits_cover?" -> call_splits_cover(lists[0], ints[0])
+    "tiled_key_head" -> call_tiled_key_head(ints[0], ints[1])
+    "tiled_key_heads" -> call_tiled_key_heads(ints[0], ints[1])
+    "ple_table_offset" -> call_ple_table_offset(ints[0], ints[1])
+    "ple_row_bytes" -> call_ple_row_bytes(ints[0], ints[1], ints[2])
+    "ple_row_offset" -> call_ple_row_offset(ints[0], ints[1], ints[2])
+    "ple_bad_head" -> call_ple_bad_head(lists[0], lists[1], ints[0])
+    "ple_row_id" -> call_ple_row_id(ints[0], ints[1], ints[2])
+    "ple_row_ids_valid?" -> call_ple_row_ids_valid(lists[0], ints[0])
     "dot" -> call_dot(lists[0], lists[1], lists[2], lists[3], ints[0])
     _ -> call_broadcast_mismatch(lists[0], lists[1])
   end

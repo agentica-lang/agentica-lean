@@ -42,7 +42,9 @@ FUNCTIONS = {
     "broadcast_dims", "broadcast_mismatch", "free_slot", "slot_width", "slot_of_row",
     "slot_write_index", "slot_write_axes", "slot_prefill_start", "slot_range", "slots_valid", "dot",
     "v_head_order", "v_head_inverse", "attn_qkv_gate_splits", "ssm_qkv_splits",
-    "ssm_beta_alpha_splits", "hc_down_inject_splits", "splits_cover?",
+    "ssm_beta_alpha_splits", "hc_down_inject_splits", "splits_cover?", "tiled_key_head",
+    "tiled_key_heads", "ple_table_offset", "ple_row_bytes", "ple_row_offset", "ple_bad_head",
+    "ple_row_id", "ple_row_ids_valid?",
 }
 MIN_CASES = 40
 # Functions with fewer possible inputs than MIN_CASES: every input is a case.
