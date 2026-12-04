@@ -17,9 +17,9 @@ sum or product they return fits in an `Int`:
 - `ple_table_offset_overflow`, `ple_row_offset_overflow`: when the result
   does not fit, ml raises `RUNTIME-INTEGER-OVERFLOW`, never a wrapped offset.
   The other overflows (`ple_row_bytes`, `ple_row_id`, `ple_bad_head`) raise
-  too, by the same prelude `+` and `*`; they are only difftested. A head
-  `[I64_MAX, +1)` makes `ple_bad_head` raise instead of answering `0`
-  (ml#593).
+  too, by the same prelude `+` and `*`; they are only difftested. A head with
+  offset `I64_MAX` and size 1 makes `ple_bad_head` raise instead of answering
+  that head's index (ml#593).
 -/
 
 namespace Agentica.Ml.Tensor.ShapeRules.Proofs

@@ -11,8 +11,9 @@ rows `offsets[k] ...< offsets[k] + sizes[k]` of a table of `rows` rows of
 - P1 `row_bytes_mul`, `row_bytes_bad`: a good row width gives
   `row_bytes * block_values = width * block_bytes`, at least 1; a bad one 0;
 - P2 `bad_head_none`, `bad_head_some`: `ple_bad_head` is `-1` exactly when
-  every head is non-empty and inside `0...rows`; else, when the inputs pass
-  its checks, it is the first head that is not;
+  the lists are non-empty and of one size, `rows ≥ 1`, and every head is
+  non-empty and inside `0...rows`; else, when the inputs pass those checks,
+  it is the first head that is not;
 - P3 `row_id_mem`, `row_id_in_table`: the row id of a hash lies in its head,
   so inside `0...rows` when `ple_bad_head` is `-1`;
 - P4 `row_ids_valid_iff`, `row_ids_valid_of_heads`: `ple_row_ids_valid?` is

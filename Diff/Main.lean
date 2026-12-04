@@ -612,6 +612,11 @@ def randomCases (seed : UInt64) (count : Nat) : List Case := Id.run do
       wv := wv ++ [v]
       t := t1
     s := t
+    -- Heads laid end to end (a size 0 now and then), in a table a few rows
+    -- short or long, so that some cases pass every check.
+    let pleSizes := q.map (· % 4)
+    let pleOffsets := (pleSizes.foldl (fun (acc : List Int × Int) z => (acc.1 ++ [acc.2], acc.2 + z)) ([], 0)).1
+    let pleRows := pleSizes.foldl (· + ·) 0 + cap - 2
     out := out ++
       [mk "offset" [showInts shape, showInts index] (showM (offset (ints shape) (ints index))),
        mk "folded_index" [toString h, toString i, toString g, toString seq]
@@ -659,6 +664,10 @@ def randomCases (seed : UInt64) (count : Nat) : List Case := Id.run do
          (showM (ple_row_offset (int h) (int (m + k)) (int r))),
        mk "ple_bad_head" [showInts q, showInts to, toString cap]
          (showM (ple_bad_head (ints q) (ints to) (int cap))),
+       mk "ple_bad_head" [showInts pleOffsets, showInts pleSizes, toString pleRows]
+         (showM (ple_bad_head (ints pleOffsets) (ints pleSizes) (int pleRows))),
+       mk "ple_row_ids_valid?" [showInts (q.map (· % 10)), toString cap]
+         (showBoolM (ple_row_ids_valid? (ints (q.map (· % 10))) (int cap))),
        mk "ple_row_id" [toString r, toString vv, toString h] (showM (ple_row_id (int r) (int vv) (int h))),
        mk "ple_row_ids_valid?" [showInts q, toString vv] (showBoolM (ple_row_ids_valid? (ints q) (int vv)))]
   return out
