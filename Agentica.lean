@@ -9,13 +9,17 @@ import Agentica.Ml.Tensor.ShapeRules.Proofs.Offset
 import Agentica.Ml.Tensor.ShapeRules.Proofs.Slots
 import Agentica.Ml.Tensor.ShapeRules.Proofs.VHeads
 import Agentica.Ml.Tensor.ShapeRules.Proofs.Splits
+import Agentica.Ml.Tensor.ShapeRules.Proofs.TiledHeads
+import Agentica.Ml.Tensor.ShapeRules.Proofs.Ple
 import Agentica.Model.BatchMatmul
 import Agentica.Model.Broadcast
 import Agentica.Model.Gqa
 import Agentica.Model.Matmul
 import Agentica.Model.Offset
+import Agentica.Model.Ple
 import Agentica.Model.SlotWrites
 import Agentica.Model.Splits
+import Agentica.Model.TiledHeads
 import Agentica.Model.VHeads
 import Agentica.Model.Slots
 import Agentica.Prelude.Bytes
