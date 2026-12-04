@@ -360,8 +360,9 @@ def slotCases : List Case := Id.run do
         (showListM (slot_write_index (int r) (int p)))]
   out := out ++ [mk "slot_write_axes" [] (showListM slot_write_axes)]
   let big : Int := 3037000500
+  -- [2, 1, 1, 2^62]: slot 1 starts at 2^62, and its end 2^63 overflows.
   let shapes : List (List Int) := [[4, 2, 8, 16], [1, 1, 1, 1], [3, 0, 5, 2], [2, 3], [], [4, 2, big, big],
-    [2, big, 1, big]]
+    [2, big, 1, big], [2, 1, 1, 4611686018427387904]]
   for shape in shapes do
     for slot in [0, 1, 3, -1, intMax] do
       out := out ++ [mk "slot_range" [showInts shape, toString slot]

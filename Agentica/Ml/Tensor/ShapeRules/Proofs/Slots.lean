@@ -264,15 +264,86 @@ theorem slots_valid_eq (slots : _root_.List Nat) (capacity : Nat) (hs : ∀ s �
       · simp [h1, h2]
       · simp [h1, h2, ints, List.append]
 
+/-- A `slots_valid` loop that answers `true` saw only slots that passed its
+check. -/
+theorem valid_true (P : AInt → Prop)
+    (f : AInt → Option Bool × _root_.List AInt →
+      M (ForInStep (Option Bool × _root_.List AInt)))
+    (k : Option Bool × _root_.List AInt → M Bool)
+    (hk : ∀ v, k (some false, v) = pure false)
+    (hf : ∀ s seen, f s (none, seen) = pure (.done (some false, seen)) ∨
+      (P s ∧ ∃ seen', f s (none, seen) = pure (.yield (none, seen')))) :
+    ∀ (xs seen : _root_.List AInt), forIn xs (none, seen) f >>= k = pure true →
+      ∀ s ∈ xs, P s := by
+  intro xs
+  induction xs with
+  | nil => intro _ _ s hs; simp at hs
+  | cons x xs ih =>
+    intro seen h s hs
+    rw [List.forIn_cons] at h
+    rcases hf x seen with e | ⟨hp, seen', e⟩
+    · rw [e] at h
+      simp only [pure, Except.pure, bind, Except.bind] at h
+      rw [hk] at h
+      simp [pure, Except.pure] at h
+    · rw [e] at h
+      simp only [pure, Except.pure, bind, Except.bind] at h
+      simp only [_root_.List.mem_cons] at hs
+      rcases hs with rfl | hs
+      · exact hp
+      · exact ih seen' (by simpa only [bind, Except.bind, pure, Except.pure] using h) s hs
+
+/-- So a list of `Int`s that the translated `slots_valid` accepts is a list of
+slots that the model accepts: the premise of P5 for any input. -/
+theorem slots_valid_true (xs : _root_.List AInt) (capacity : Nat) (hc : capacity < 2 ^ 63)
+    (h : ShapeRules.slots_valid xs (AInt.ofInt capacity) = pure true) :
+    ∃ slots, xs = ints slots ∧ Model.slots_valid slots capacity := by
+  have hnn : ∀ s ∈ xs, 0 ≤ s.bits.toInt := by
+    unfold ShapeRules.slots_valid at h
+    dsimp only at h
+    refine valid_true (fun s => 0 ≤ s.bits.toInt) _ _ (fun _ => rfl) ?_ xs [] h
+    intro s seen
+    have h0 : (AInt.ofInt 0).bits.toInt = 0 := by decide
+    cases hlt : AInt.lt s (AInt.ofInt 0) <;> cases AInt.ge s (AInt.ofInt capacity) <;>
+      cases List.include? seen s <;>
+      simp only [Bool.false_eq_true, ↓reduceIte] <;>
+      first
+        | exact .inl rfl
+        | exact .inl trivial
+        | refine .inr ⟨?_, _, rfl⟩
+          simp only [Bool.eq_false_iff, ne_eq, AInt.lt_iff, h0] at hlt
+          omega
+  have e : ∀ l : _root_.List AInt, (∀ s ∈ l, 0 ≤ s.bits.toInt) →
+      l = ints (l.map fun s => s.bits.toInt.toNat) := by
+    intro l hl
+    induction l with
+    | nil => rfl
+    | cons a as ih =>
+      simp only [ints, _root_.List.map_cons, _root_.List.map_map] at ih ⊢
+      rw [← (AInt.eq_ofInt_toNat a (hl a (by simp))).2]
+      congr 1
+      exact ih (fun s hs => hl s (by simp [hs]))
+  have hb : ∀ s ∈ xs.map (fun s => s.bits.toInt.toNat), s < 2 ^ 63 := by
+    intro s hs
+    simp only [_root_.List.mem_map] at hs
+    obtain ⟨a, ha, rfl⟩ := hs
+    exact (AInt.eq_ofInt_toNat a (hnn a ha)).1
+  have hx := e xs hnn
+  refine ⟨_, hx, ?_⟩
+  rw [hx, slots_valid_eq _ _ hb hc] at h
+  simp only [pure, Except.pure, Except.ok.injEq, decide_eq_true_eq] at h
+  exact h
+
 /-- P4 and P7 on the translated code: in a cache `[S, kv, room, d]` with
-positive sizes that fits in an `Int`, the element `[r, h, p, c]` that row
-`r < S` writes (`[r, p]` is its `slot_write_index`) or reads, at a position
-`p < room`, has its offset inside the translated `slot_range` of slot `r`. -/
+positive sizes that fits in an `Int`, the element that row `r < S` writes
+(`write_element`, `[r, h, p, c]`) or reads, at a position `p < room`, has its
+offset inside the translated `slot_range` of slot `r`. -/
 theorem access_in_slot_range (S kv room d r h p c : Nat) (hr : r < S) (hh : h < kv)
     (hp : p < room) (hc : c < d) (hv : S * (kv * room * d) < 2 ^ 63) :
     ShapeRules.slot_write_index (AInt.ofInt r) (AInt.ofInt p) = pure (ints [r, p]) ∧
       ∃ o first last : Nat,
-        offset (ints [S, kv, room, d]) (ints [r, h, p, c]) = pure (AInt.ofInt o) ∧
+        offset (ints [S, kv, room, d]) (ints (Model.write_element r p h c)) =
+          pure (AInt.ofInt o) ∧
         ShapeRules.slot_range (ints [S, kv, room, d]) (AInt.ofInt r) = pure (ints [first, last]) ∧
         first ≤ o ∧ o < last := by
   refine ⟨rfl, Model.offset [S, kv, room, d] [r, h, p, c], r * (kv * room * d),

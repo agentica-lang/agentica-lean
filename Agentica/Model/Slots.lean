@@ -13,10 +13,11 @@ batch step is slot `r`, and slot `s` holds the offsets
   entries are in use, and there is none exactly when every slot is in use;
 - P2 `slot_width_bounds`: a step that holds slot `highest` has a width from
   `highest + 1` to `capacity`;
-- P3 `slot_range_cache`, `InSlot.unique`, `InSlot.lt_volume`: the slots are
-  disjoint ranges inside the cache;
-- P4 `write_inSlot`: a step's write of row `r` at a position below `room`
-  stays in slot `r`;
+- P3 `slot_range_cache`, `inSlot_iff_range`, `InSlot.unique`,
+  `InSlot.lt_volume`: the slots are disjoint ranges inside the cache;
+- P4 `write_inSlot`: a step's write of row `r` (`write_element`, which puts
+  `slot_write_index` on `slot_write_axes`) at a position below `room` stays in
+  slot `r`;
 - P7 `read_inSlot`: so does every read of row `r`.
 
 `Agentica/Ml/Tensor/ShapeRules/Proofs/Slots.lean` ties them to the translated
@@ -112,6 +113,12 @@ def InSlot (size s o : Nat) : Prop := s * size ≤ o ∧ o < (s + 1) * size
 theorem slot_range_cache (S kv room d s : Nat) :
     slot_range [S, kv, room, d] s = [s * (kv * room * d), (s + 1) * (kv * room * d)] := rfl
 
+/-- `InSlot` is being between the two ends of `slot_range`. -/
+theorem inSlot_iff_range (S kv room d s o : Nat) :
+    InSlot (kv * room * d) s o ↔
+      (slot_range [S, kv, room, d] s)[0]! ≤ o ∧ o < (slot_range [S, kv, room, d] s)[1]! :=
+  Iff.rfl
+
 /-- An offset is in one slot only: the slots are disjoint. -/
 theorem InSlot.unique {size s t o : Nat} (hs : InSlot size s o) (ht : InSlot size t o) : s = t := by
   obtain ⟨h1, h2⟩ := hs
@@ -144,15 +151,22 @@ theorem inSlot_offset (S kv room d s h p c : Nat) (hh : h < kv) (hp : p < room) 
   · omega
   · rw [Nat.succ_mul]; omega
 
-/-- P4: a step writes row `r` at `[i0, h, i1, c]`, `[i0, i1]` its
-`slot_write_index` on the axes `slot_write_axes` (0 and 2). At a position below
-`room` the write stays in slot `slot_of_row r`. -/
-theorem write_inSlot (S kv room d r p h c i0 i1 : Nat) (hw : slot_write_index r p = [i0, i1])
-    (hh : h < kv) (hp : p < room) (hc : c < d) :
-    InSlot (kv * room * d) (slot_of_row r) (offset [S, kv, room, d] [i0, h, i1, c]) := by
-  simp only [slot_write_index, slot_of_row, List.cons.injEq, and_true] at hw
-  obtain ⟨rfl, rfl⟩ := hw
-  exact inSlot_offset S kv room d r h p c hh hp hc
+/-- `base` with `vals` put on `axes`, one by one. -/
+def at_axes (axes vals base : List Nat) : List Nat :=
+  (axes.zip vals).foldl (fun acc p => acc.set p.1 p.2) base
+
+/-- The cache element a step writes for row `r` at `position`, head `h` and
+channel `c`: `slot_write_index` on the axes `slot_write_axes`. -/
+def write_element (r position h c : Nat) : List Nat :=
+  at_axes slot_write_axes (slot_write_index r position) [0, h, 0, c]
+
+theorem write_element_eq (r p h c : Nat) : write_element r p h c = [r, h, p, c] := rfl
+
+/-- P4: at a position below `room`, the element a step writes for row `r`
+is in slot `slot_of_row r`. -/
+theorem write_inSlot (S kv room d r p h c : Nat) (hh : h < kv) (hp : p < room) (hc : c < d) :
+    InSlot (kv * room * d) (slot_of_row r) (offset [S, kv, room, d] (write_element r p h c)) :=
+  inSlot_offset S kv room d r h p c hh hp hc
 
 /-- P7: every read of row `r`, at a position below `room`, is in slot
 `slot_of_row r`. -/
