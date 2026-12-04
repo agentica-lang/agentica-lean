@@ -9,7 +9,8 @@ given by its row-major values `Nat → α`:
 - `scatter_writes`: `scatter` with one value per index, as a decode step
   writes the new key or value of each row;
 - `dus_writes`: `dynamic_update_slice`, as a prefill writes a prompt into a
-  slot, with the spec's clamping of the start.
+  slot, with the spec's clamping of the start (for starts ≥ 0: the model takes
+  `Nat` starts, so the clamp at 0 never applies).
 
 Both write some offsets and keep the rest (`apply_writes`). They are written
 from the spec, so they are trusted like the prelude (README.md).
@@ -21,15 +22,16 @@ from the spec, so they are trusted like the prelude (README.md).
 - P6 `prefill_hit_iff`, `prefill_sets`, `prefill_keeps_other_slots`: a prefill
   `[1, kv, L, d]` at `slot_prefill_start s` with `L ≤ room` changes exactly the
   offsets `[s, h, i < L, c]`, all in slot `s`;
-- P8 `own_read`: after a prefill of `L` positions and `n` valid steps that
-  each write the sequence's next position, every position `j < L + n` of its
-  slot (the ones the mask lets the row read) holds what this sequence wrote
-  there, so a reused slot never shows another sequence's data.
+- P8 `own_read`: after a sequence's prefill of `L` positions, and any ops
+  that either leave its slot alone (other slots' prefills) or are valid steps
+  where its row writes a new position, every position of its slot that the
+  mask lets the row read holds what this sequence wrote there, so a reused
+  slot never shows another sequence's data.
 -/
 
 namespace Agentica.Model
 
-theorem getD_lt (l : List Nat) {i : Nat} (hi : i < l.length) : l.getD i 0 = l[i] := by
+private theorem getD_lt (l : List Nat) {i : Nat} (hi : i < l.length) : l.getD i 0 = l[i] := by
   simp [List.getD_eq_getElem?_getD, hi]
 
 /-- The cache after writes: `f o` is the new value at `o`, `none` keeps it. -/
@@ -168,7 +170,8 @@ theorem step_keeps_other_slots {α : Type} {S kv room d : Nat} {rows : List Nat}
   exact write_inSlot S kv room d _ _ h c hh (hp i hi) hc
 
 /-- The start of `dynamic_update_slice` after the spec's clamping, so that an
-update of `size` fits in `shape`. -/
+update of `size` fits in `shape`. Starts are `Nat`, so only the upper clamp
+applies. -/
 def clamp_start (shape start size : List Nat) : List Nat :=
   (List.range shape.length).map fun k => min (start.getD k 0) (shape.getD k 0 - size.getD k 0)
 
@@ -335,61 +338,66 @@ theorem run_last {α : Type} (ops : List (Nat → Option α)) (o m : Nat) (hm : 
     rw [List.getElem_drop]
     exact hafter _ _ (by omega)
 
-/-- P8: a sequence takes slot `s` and writes a prompt of `L` positions, then
-`n` steps. Every step has valid slots and positions below `room`, and in step
-`k` the sequence's row (the one of slot `s`) writes position `L + k`. Then each
-position `j < L + n` of the slot, the positions the mask lets the row read,
-holds what the sequence wrote there: its prompt for `j < L`, else its own
-update of step `j - L`. A reused slot never shows another sequence's data. -/
-theorem own_read {α : Type} (S kv room d L s n : Nat) (u : List Nat → α) (hs : s < S)
-    (steps : List (List Nat × (Nat → Nat) × (Nat → Nat → Nat → α)))
-    (hn : steps.length = n) (hroom : L + n ≤ room)
-    (hvalid : ∀ k (hk : k < steps.length), slots_valid steps[k].1 S)
-    (hps : ∀ k (hk : k < steps.length), ∀ i < steps[k].1.length, steps[k].2.1 i < room)
-    (hrow : ∀ k (hk : k < steps.length), ∃ i < steps[k].1.length,
-      steps[k].1.getD i 0 = s ∧ steps[k].2.1 i = L + k)
-    {h j c : Nat} (hh : h < kv) (hj : j < L + n) (hc : c < d) (c0 : Nat → α) :
-    let v := run_writes (prefill_writes S kv room d L s u ::
-        steps.map fun st => scatter_writes [S, kv, room, d] (step_writes kv d st.1 st.2.1 st.2.2))
-        c0 (offset [S, kv, room, d] [s, h, j, c])
-    (j < L ∧ v = u [0, h, j, c]) ∨
-      (∃ hk : j - L < steps.length, L ≤ j ∧ ∃ i < steps[j - L].1.length,
-        steps[j - L].1.getD i 0 = s ∧ steps[j - L].2.1 i = j ∧ v = steps[j - L].2.2 i h c) := by
-  intro v
-  -- Step `k` writes position `j` of slot `s` only when `j = L + k`.
-  have miss : ∀ k (hk : k < steps.length), j ≠ L + k →
-      scatter_writes [S, kv, room, d] (step_writes kv d steps[k].1 steps[k].2.1 steps[k].2.2)
-        (offset [S, kv, room, d] [s, h, j, c]) = none := by
-    intro k hk hne
-    obtain ⟨i, hi, hrs, hpos⟩ := hrow k hk
-    apply step_miss _ (hvalid k hk) (hps k hk) hs hh (by omega) hc
-    intro i' hi' hrs'
-    rw [getD_lt _ hi'] at hrs'
-    rw [getD_lt _ hi] at hrs
-    have : i' = i := (List.Nodup.getElem_inj (hvalid k hk).1).mp (hrs'.trans hrs.symm)
-    subst this
-    omega
-  by_cases hjL : j < L
-  · left
-    refine ⟨hjL, run_last _ _ 0 (by simp) (prefill_hit S kv room d L s u hs (by omega) hh hjL hc)
-      ?_ c0⟩
-    intro m' hm' hlt
-    simp only [List.length_cons, List.length_map] at hm'
-    obtain ⟨k, rfl⟩ : ∃ k, m' = k + 1 := ⟨m' - 1, by omega⟩
-    simp only [List.getElem_cons_succ, List.getElem_map]
-    exact miss k (by omega) (by omega)
-  · right
-    have hk : j - L < steps.length := by omega
-    obtain ⟨i, hi, hrs, hpos⟩ := hrow (j - L) hk
-    refine ⟨hk, by omega, i, hi, hrs, by omega, ?_⟩
-    have hit := step_hit (S := S) (room := room) steps[j - L].2.2 (hvalid _ hk) (hps _ hk) hi hh hc
-    rw [write_element_eq, hrs, hpos, show L + (j - L) = j by omega] at hit
-    refine run_last _ _ (j - L + 1) (by simp; omega) ?_ ?_ c0
-    · simpa only [List.getElem_cons_succ, List.getElem_map] using hit
+/-- P8: a sequence takes slot `s` and writes a prompt of `L` positions
+(`ops[0]`). Then any ops run: each one either writes nothing in slot `s` (for
+example a prefill of another slot), or is a valid step (`isStep m`) where the
+sequence's row `own m`, of slot `s`, writes position `pos m ≥ L`, each position
+once. Then the value at position `j` of the slot, for `j < L` or the position
+of one of its steps (the positions the mask lets the row read), is what this
+sequence wrote there: its prompt, or its own update of that step. A reused slot
+never shows another sequence's data. -/
+theorem own_read {α : Type} (S kv room d L s : Nat) (u : List Nat → α) (hs : s < S)
+    (hL : L ≤ room) (ops : List (Nat → Option α)) (h0 : 0 < ops.length)
+    (hpre : ops[0] = prefill_writes S kv room d L s u)
+    (isStep : Nat → Prop) (rows : Nat → List Nat) (ps : Nat → Nat → Nat)
+    (upd : Nat → Nat → Nat → Nat → α) (own pos : Nat → Nat)
+    (hother : ∀ m (hm : m < ops.length), 0 < m → ¬ isStep m →
+      ∀ o, InSlot (kv * room * d) s o → ops[m] o = none)
+    (hstep : ∀ m (hm : m < ops.length), 0 < m → isStep m →
+      ops[m] = scatter_writes [S, kv, room, d] (step_writes kv d (rows m) (ps m) (upd m)) ∧
+      slots_valid (rows m) S ∧ (∀ i < (rows m).length, ps m i < room) ∧
+      own m < (rows m).length ∧ (rows m).getD (own m) 0 = s ∧ ps m (own m) = pos m ∧
+      L ≤ pos m)
+    (hpos : ∀ m m', isStep m → isStep m' → pos m = pos m' → m = m')
+    {h j c : Nat} (hh : h < kv) (hj : j < room) (hc : c < d) (c0 : Nat → α) :
+    (j < L → run_writes ops c0 (offset [S, kv, room, d] [s, h, j, c]) = u [0, h, j, c]) ∧
+      ∀ m (_ : m < ops.length), 0 < m → isStep m → pos m = j →
+        run_writes ops c0 (offset [S, kv, room, d] [s, h, j, c]) = upd m (own m) h c := by
+  have inS : InSlot (kv * room * d) s (offset [S, kv, room, d] [s, h, j, c]) :=
+    inSlot_offset S kv room d s h j c hh hj hc
+  -- An op after the prefill misses position `j` unless it is the step that writes `j`.
+  have miss : ∀ m (hm : m < ops.length), 0 < m → ¬ (isStep m ∧ pos m = j) →
+      ops[m] (offset [S, kv, room, d] [s, h, j, c]) = none := by
+    intro m hm hpos0 hn
+    by_cases hst : isStep m
+    · obtain ⟨e, hv, hp, ho, hrs, hpm, -⟩ := hstep m hm hpos0 hst
+      rw [e]
+      apply step_miss _ hv hp hs hh hj hc
+      intro i hi hri
+      rw [getD_lt _ hi] at hri
+      rw [getD_lt _ ho] at hrs
+      have : i = own m := (List.Nodup.getElem_inj hv.1).mp (hri.trans hrs.symm)
+      subst this
+      exact fun e' => hn ⟨hst, hpm ▸ e'⟩
+    · exact hother m hm hpos0 hst _ inS
+  constructor
+  · intro hjL
+    refine run_last _ _ 0 h0 ?_ ?_ c0
+    · rw [hpre]; exact prefill_hit S kv room d L s u hs hL hh hjL hc
     · intro m' hm' hlt
-      simp only [List.length_cons, List.length_map] at hm'
-      obtain ⟨k, rfl⟩ : ∃ k, m' = k + 1 := ⟨m' - 1, by omega⟩
-      simp only [List.getElem_cons_succ, List.getElem_map]
-      exact miss k (by omega) (by omega)
+      apply miss m' hm' hlt
+      rintro ⟨hst, hp⟩
+      have := (hstep m' hm' hlt hst).2.2.2.2.2.2
+      omega
+  · intro m hm hm0 hst hpj
+    obtain ⟨e, hv, hp, ho, hrs, hpm, -⟩ := hstep m hm hm0 hst
+    have hit := step_hit (S := S) (room := room) (upd m) hv hp ho hh hc
+    rw [write_element_eq, hrs, hpm, hpj] at hit
+    refine run_last _ _ m hm (by rw [e]; exact hit) ?_ c0
+    intro m' hm' hlt
+    apply miss m' hm' (by omega)
+    rintro ⟨hst', hp'⟩
+    have := hpos m' m hst' hst (hp'.trans hpj.symm)
+    omega
 
 end Agentica.Model
