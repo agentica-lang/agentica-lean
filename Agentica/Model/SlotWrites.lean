@@ -23,10 +23,11 @@ from the spec, so they are trusted like the prelude (README.md).
   `[1, kv, L, d]` at `slot_prefill_start s` with `L ≤ room` changes exactly the
   offsets `[s, h, i < L, c]`, all in slot `s`;
 - P8 `own_read`: after a sequence's prefill of `L` positions, and any ops
-  that either leave its slot alone (other slots' prefills) or are valid steps
-  where its row writes a new position, every position of its slot that the
-  mask lets the row read holds what this sequence wrote there, so a reused
-  slot never shows another sequence's data.
+  that either leave its slot alone (`prefill_other_none`, `step_other_none`)
+  or are valid steps where its row writes a new position, every position of
+  its slot it wrote holds what it wrote there. In ml positions grow by one, so
+  these are the positions the mask lets the row read, and a reused slot never
+  shows another sequence's data.
 -/
 
 namespace Agentica.Model
@@ -338,12 +339,43 @@ theorem run_last {α : Type} (ops : List (Nat → Option α)) (o m : Nat) (hm : 
     rw [List.getElem_drop]
     exact hafter _ _ (by omega)
 
+/-- A prefill of another slot writes nothing in slot `s`: it meets `own_read`'s
+`hother`. -/
+theorem prefill_other_none {α : Type} (S kv room d L t s : Nat) (u : List Nat → α) (ht : t < S)
+    (hL : L ≤ room) (hts : t ≠ s) (o : Nat) (ho : InSlot (kv * room * d) s o) :
+    prefill_writes S kv room d L t u o = none := by
+  cases e : prefill_writes S kv room d L t u o with
+  | none => rfl
+  | some v =>
+    obtain ⟨h, hh, i, hi, c, hc, ho'⟩ :=
+      (prefill_hit_iff S kv room d L t u ht hL _).mp (by rw [e]; rfl)
+    rw [ho'] at ho
+    exact absurd (InSlot.unique (inSlot_offset S kv room d t h i c hh (by omega) hc) ho) hts
+
+/-- A step none of whose rows is slot `s` writes nothing in slot `s`. -/
+theorem step_other_none {α : Type} {S kv room d s : Nat} {rows : List Nat} {ps : Nat → Nat}
+    (upd : Nat → Nat → Nat → α) (hp : ∀ i < rows.length, ps i < room) (hs : s ∉ rows)
+    (o : Nat) (ho : InSlot (kv * room * d) s o) :
+    scatter_writes [S, kv, room, d] (step_writes kv d rows ps upd) o = none := by
+  unfold scatter_writes
+  rw [(List.find?_eq_none).mpr]
+  · rfl
+  · intro w hw
+    obtain ⟨i, hi, h, hh, c, hc, rfl⟩ := mem_step_writes.mp hw
+    simp only [Bool.and_eq_true, beq_iff_eq, not_and]
+    intro _ e
+    rw [← e] at ho
+    have := InSlot.unique (write_inSlot S kv room d _ _ h c hh (hp i hi) hc) ho
+    rw [slot_of_row, getD_lt _ hi] at this
+    exact hs (this ▸ List.getElem_mem hi)
+
 /-- P8: a sequence takes slot `s` and writes a prompt of `L` positions
 (`ops[0]`). Then any ops run: each one either writes nothing in slot `s` (for
 example a prefill of another slot), or is a valid step (`isStep m`) where the
 sequence's row `own m`, of slot `s`, writes position `pos m ≥ L`, each position
 once. Then the value at position `j` of the slot, for `j < L` or the position
-of one of its steps (the positions the mask lets the row read), is what this
+of one of its steps (in ml positions grow by one, `L, L + 1, ...`, so these
+are the positions `0..p` the mask shows at position `p`), is what this
 sequence wrote there: its prompt, or its own update of that step. A reused slot
 never shows another sequence's data. -/
 theorem own_read {α : Type} (S kv room d L s : Nat) (u : List Nat → α) (hs : s < S)
