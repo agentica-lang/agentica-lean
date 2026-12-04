@@ -339,6 +339,47 @@ def int (n : Int) : AInt := AInt.ofInt n
 def mk (fn : String) (args : List String) (expected : String) : Case :=
   { fn := fn, args := args, expected := expected }
 
+/-- The qwen4exp GGUF layout rules: small head counts (the model lists the
+range), every invalid input, and shapes one off. -/
+def qwenCases : List Case := Id.run do
+  let mut out : List Case := []
+  for k in [-1, 0, 1, 2, 3, 4, 16] do
+    for v in [-1, 0, 1, 2, 3, 4, 6, 8, 12, 32] do
+      out := out ++ [mk "v_head_order" [toString k, toString v] (showListM (v_head_order (int k) (int v))),
+        mk "v_head_inverse" [toString k, toString v] (showListM (v_head_inverse (int k) (int v)))]
+  let configs : List (Int × Int × Int × Int × Int) :=
+    [(8, 2, 4, 4, 3), (5, 1, 1, 1, 1), (8, 2, 4, 3, 3), (0, 2, 4, 4, 3), (8, 0, 4, 4, 3), (8, 2, 0, 4, 3),
+      (8, 2, 4, 0, 3), (8, 2, 4, 4, 0), (8, -1, 4, 4, 3), (16, 4, 2, 8, 5)]
+  for (hidden, k, kd, v, vd) in configs do
+    let qkv := 2 * k * kd + v * vd
+    let gate := v * vd
+    for rows in [qkv + gate, qkv + gate + 1, qkv + gate - 1, qkv, 0] do
+      for shape in [[rows, hidden], [rows, hidden + 1], [rows], [rows, hidden, 1]] do
+        out := out ++ [mk "attn_qkv_gate_splits"
+          [showInts shape, toString hidden, toString k, toString kd, toString v, toString vd]
+          (showListM (attn_qkv_gate_splits (ints shape) (int hidden) (int k) (int kd) (int v) (int vd)))]
+    for rows in [2 * k * kd + v * vd, 2 * k * kd + v * vd + 1, 2 * k * kd] do
+      for shape in [[rows, hidden], [rows, 0], [rows]] do
+        out := out ++ [mk "ssm_qkv_splits" [showInts shape, toString k, toString kd, toString v, toString vd]
+          (showListM (ssm_qkv_splits (ints shape) (int k) (int kd) (int v) (int vd)))]
+    for rows in [2 * v, 2 * v + 1, v] do
+      for shape in [[rows, hidden], [rows, hidden - 1], [rows]] do
+        out := out ++ [mk "ssm_beta_alpha_splits" [showInts shape, toString hidden, toString v]
+          (showListM (ssm_beta_alpha_splits (ints shape) (int hidden) (int v)))]
+  for (hidden, lowrank, streams) in ([(8, 4, 2), (8, 4, 4), (8, 4, 1), (0, 4, 2), (8, 0, 2), (3, 1, 3)] :
+      List (Int × Int × Int)) do
+    for rows in [lowrank + streams, lowrank + streams + 1, lowrank] do
+      for shape in [[rows, streams * hidden], [rows, hidden], [rows]] do
+        out := out ++ [mk "hc_down_inject_splits" [showInts shape, toString hidden, toString lowrank, toString streams]
+          (showListM (hc_down_inject_splits (ints shape) (int hidden) (int lowrank) (int streams)))]
+  let splits : List (List Int) := [[], [0], [0, 4], [0, 4, 4, 2], [0, 4, 5, 2], [0, 4, 3, 2], [1, 4], [0, 0, 0, 4],
+    [0, -1, -1, 5], [0, 4, 4], [0, intMax, intMax, 1], [0, 2, 2, 2, 4, 2]]
+  for sp in splits do
+    for total in [0, 4, 6, 7, -1] do
+      out := out ++ [mk "splits_cover?" [showInts sp, toString total]
+        (showBoolM (splits_cover? (ints sp) (int total)))]
+  return out
+
 /-- The slot cache rules: small capacities (the model lists the range), and
 the edges of the arithmetic of `slot_range`. -/
 def slotCases : List Case := Id.run do
@@ -456,7 +497,7 @@ def cases : List Case := Id.run do
     for b in [[3], [2, 3], [4, 3], [4, 1, 3], [5, 6, 7], []] do
       out := out ++ [mk "broadcast_mismatch" [showInts a, showInts b]
           (showM (broadcast_mismatch (ints a) (ints b)))]
-  out := out ++ slotCases
+  out := out ++ slotCases ++ qwenCases
   for (m, k, n) in [(2, 3, 2), (1, 1, 1), (3, 2, 4), (0, 2, 3), (2, 0, 3), (3, 2, 0)] do
     for axis in [0, 1] do
       out := out ++ [dotCase m k n axis (counting (m * k) 1) (counting (k * n) 7)]
@@ -492,9 +533,11 @@ def randomCases (seed : UInt64) (count : Nat) : List Case := Id.run do
     let (k, s13) := randomIn s12 1 4
     let (n, s14) := randomIn s13 1 4
     let (axis, s15) := randomIn s14 0 2
+    let (vk, s16) := randomIn s15 (-1) 6
+    let (vv, s17) := randomIn s16 (-1) 18
     let mut xv : List Int := []
     let mut wv : List Int := []
-    t := s15
+    t := s17
     for _ in [0:(m * k).toNat] do
       let (v, t1) := randomIn t (-9) 19
       xv := xv ++ [v]
@@ -524,7 +567,21 @@ def randomCases (seed : UInt64) (count : Nat) : List Case := Id.run do
          (showListM (slot_write_index (int r) (int h))),
        mk "slot_prefill_start" [toString r] (showListM (slot_prefill_start (int r))),
        mk "slot_range" [showInts to, toString h] (showListM (slot_range (ints to) (int h))),
-       dotCase m.toNat k.toNat n.toNat axis.toNat xv wv]
+       dotCase m.toNat k.toNat n.toNat axis.toNat xv wv,
+       mk "v_head_order" [toString vk, toString vv] (showListM (v_head_order (int vk) (int vv))),
+       mk "v_head_inverse" [toString vk, toString vv] (showListM (v_head_inverse (int vk) (int vv))),
+       mk "attn_qkv_gate_splits"
+         [showInts [2 * m * k + vv * n + vv * n, axis + 1], toString (axis + 1), toString m, toString k,
+           toString vv, toString n]
+         (showListM (attn_qkv_gate_splits (ints [2 * m * k + vv * n + vv * n, axis + 1]) (int (axis + 1))
+           (int m) (int k) (int vv) (int n))),
+       mk "ssm_qkv_splits" [showInts [2 * vk * k + vv * n, m], toString vk, toString k, toString vv, toString n]
+         (showListM (ssm_qkv_splits (ints [2 * vk * k + vv * n, m]) (int vk) (int k) (int vv) (int n))),
+       mk "ssm_beta_alpha_splits" [showInts [2 * vv, m], toString m, toString vv]
+         (showListM (ssm_beta_alpha_splits (ints [2 * vv, m]) (int m) (int vv))),
+       mk "hc_down_inject_splits" [showInts [k + vk, vk * m], toString m, toString k, toString vk]
+         (showListM (hc_down_inject_splits (ints [k + vk, vk * m]) (int m) (int k) (int vk))),
+       mk "splits_cover?" [showInts q, toString vv] (showBoolM (splits_cover? (ints q) (int vv)))]
   return out
 
 end Shape

@@ -33,6 +33,8 @@ JOBS = [
       "gqa_batch_dims", "folded_index", "offset", "matmul_rhs_contract", "matmul_lhs_contract", "matmul_shape",
       "batch_matmul_batch", "batch_matmul_contract", "broadcast_dims", "broadcast_mismatch", "free_slot", "slot_width",
       "slot_of_row", "slot_write_index", "slot_write_axes", "slot_prefill_start", "slot_range", "slots_valid",
+      "v_head_order", "v_head_inverse", "attn_qkv_gate_splits", "ssm_qkv_splits", "ssm_beta_alpha_splits",
+      "hc_down_inject_splits", "splits_cover?",
     ],
     path: "Agentica/Ml/Tensor/ShapeRules.lean",
     namespace: "Agentica.Ml.Tensor.ShapeRules",

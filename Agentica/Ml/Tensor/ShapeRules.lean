@@ -176,4 +176,118 @@ def slots_valid (slots : List AInt) (capacity : AInt) : M Bool := do
     seen := Agentica.List.append seen s
   return true
 
+def v_head_order (k_heads v_heads : AInt) : M (List AInt) := do
+  let t2 ← if (if Agentica.AInt.lt k_heads (Agentica.AInt.ofInt 1) then true else Agentica.AInt.lt v_heads (Agentica.AInt.ofInt 1)) then Pure.pure true else do
+    let t1 ← Agentica.AInt.mod v_heads k_heads
+    Pure.pure (Agentica.AInt.ne t1 (Agentica.AInt.ofInt 0))
+  if t2 then
+    return ([] : List AInt)
+  let group ← Agentica.AInt.div v_heads k_heads
+  let mut out := ([] : List AInt)
+  for g in Agentica.Range.exclusive (Agentica.AInt.ofInt 0) v_heads do
+    let t3 ← Agentica.AInt.mod g k_heads
+    let t4 ← Agentica.AInt.mul t3 group
+    let t5 ← Agentica.AInt.div g k_heads
+    let t6 ← Agentica.AInt.add t4 t5
+    out := Agentica.List.append out t6
+  return out
+
+def v_head_inverse (k_heads v_heads : AInt) : M (List AInt) := do
+  let t2 ← if (if Agentica.AInt.lt k_heads (Agentica.AInt.ofInt 1) then true else Agentica.AInt.lt v_heads (Agentica.AInt.ofInt 1)) then Pure.pure true else do
+    let t1 ← Agentica.AInt.mod v_heads k_heads
+    Pure.pure (Agentica.AInt.ne t1 (Agentica.AInt.ofInt 0))
+  if t2 then
+    return ([] : List AInt)
+  let group ← Agentica.AInt.div v_heads k_heads
+  let mut out := ([] : List AInt)
+  for h in Agentica.Range.exclusive (Agentica.AInt.ofInt 0) v_heads do
+    let t3 ← Agentica.AInt.mod h group
+    let t4 ← Agentica.AInt.mul t3 k_heads
+    let t5 ← Agentica.AInt.div h group
+    let t6 ← Agentica.AInt.add t4 t5
+    out := Agentica.List.append out t6
+  return out
+
+def attn_qkv_gate_splits (shape : List AInt) (hidden k_heads k_dim v_heads v_dim : AInt) : M (List AInt) := do
+  if (if (if (if (if (if Agentica.AInt.ne (Agentica.List.size shape) (Agentica.AInt.ofInt 2) then true else Agentica.AInt.lt hidden (Agentica.AInt.ofInt 1)) then true else Agentica.AInt.lt k_heads (Agentica.AInt.ofInt 1)) then true else Agentica.AInt.lt k_dim (Agentica.AInt.ofInt 1)) then true else Agentica.AInt.lt v_heads (Agentica.AInt.ofInt 1)) then true else Agentica.AInt.lt v_dim (Agentica.AInt.ofInt 1)) then
+    return ([] : List AInt)
+  let t1 ← Agentica.AInt.mod v_heads k_heads
+  if Agentica.AInt.ne t1 (Agentica.AInt.ofInt 0) then
+    return ([] : List AInt)
+  let t2 ← Agentica.AInt.mul (Agentica.AInt.ofInt 2) k_heads
+  let t3 ← Agentica.AInt.mul t2 k_dim
+  let t4 ← Agentica.AInt.mul v_heads v_dim
+  let qkv ← Agentica.AInt.add t3 t4
+  let gate ← Agentica.AInt.mul v_heads v_dim
+  let t5 ← Agentica.List.at shape (Agentica.AInt.ofInt 0)
+  let t6 ← Agentica.AInt.add qkv gate
+  let t8 ← if Agentica.AInt.ne t5 t6 then Pure.pure true else do
+    let t7 ← Agentica.List.at shape (Agentica.AInt.ofInt 1)
+    Pure.pure (Agentica.AInt.ne t7 hidden)
+  if t8 then
+    return ([] : List AInt)
+  return [(Agentica.AInt.ofInt 0), qkv, qkv, gate]
+
+def ssm_qkv_splits (shape : List AInt) (k_heads k_dim v_heads v_dim : AInt) : M (List AInt) := do
+  let t2 ← if Agentica.AInt.ne (Agentica.List.size shape) (Agentica.AInt.ofInt 2) then Pure.pure true else do
+    let t1 ← Agentica.List.at shape (Agentica.AInt.ofInt 1)
+    Pure.pure (Agentica.AInt.lt t1 (Agentica.AInt.ofInt 1))
+  if (if (if (if (if t2 then true else Agentica.AInt.lt k_heads (Agentica.AInt.ofInt 1)) then true else Agentica.AInt.lt k_dim (Agentica.AInt.ofInt 1)) then true else Agentica.AInt.lt v_heads (Agentica.AInt.ofInt 1)) then true else Agentica.AInt.lt v_dim (Agentica.AInt.ofInt 1)) then
+    return ([] : List AInt)
+  let t3 ← Agentica.AInt.mod v_heads k_heads
+  if Agentica.AInt.ne t3 (Agentica.AInt.ofInt 0) then
+    return ([] : List AInt)
+  let t4 ← Agentica.AInt.mul (Agentica.AInt.ofInt 2) k_heads
+  let qk ← Agentica.AInt.mul t4 k_dim
+  let v ← Agentica.AInt.mul v_heads v_dim
+  let t5 ← Agentica.List.at shape (Agentica.AInt.ofInt 0)
+  let t6 ← Agentica.AInt.add qk v
+  if Agentica.AInt.ne t5 t6 then
+    return ([] : List AInt)
+  return [(Agentica.AInt.ofInt 0), qk, qk, v]
+
+def ssm_beta_alpha_splits (shape : List AInt) (hidden v_heads : AInt) : M (List AInt) := do
+  if (if (if Agentica.AInt.ne (Agentica.List.size shape) (Agentica.AInt.ofInt 2) then true else Agentica.AInt.lt hidden (Agentica.AInt.ofInt 1)) then true else Agentica.AInt.lt v_heads (Agentica.AInt.ofInt 1)) then
+    return ([] : List AInt)
+  let t1 ← Agentica.List.at shape (Agentica.AInt.ofInt 0)
+  let t2 ← Agentica.AInt.mul (Agentica.AInt.ofInt 2) v_heads
+  let t4 ← if Agentica.AInt.ne t1 t2 then Pure.pure true else do
+    let t3 ← Agentica.List.at shape (Agentica.AInt.ofInt 1)
+    Pure.pure (Agentica.AInt.ne t3 hidden)
+  if t4 then
+    return ([] : List AInt)
+  return [(Agentica.AInt.ofInt 0), v_heads, v_heads, v_heads]
+
+def hc_down_inject_splits (shape : List AInt) (hidden lowrank streams : AInt) : M (List AInt) := do
+  if (if (if (if Agentica.AInt.ne (Agentica.List.size shape) (Agentica.AInt.ofInt 2) then true else Agentica.AInt.lt hidden (Agentica.AInt.ofInt 1)) then true else Agentica.AInt.lt lowrank (Agentica.AInt.ofInt 1)) then true else Agentica.AInt.lt streams (Agentica.AInt.ofInt 2)) then
+    return ([] : List AInt)
+  let t1 ← Agentica.List.at shape (Agentica.AInt.ofInt 0)
+  let t2 ← Agentica.AInt.add lowrank streams
+  let t5 ← if Agentica.AInt.ne t1 t2 then Pure.pure true else do
+    let t3 ← Agentica.List.at shape (Agentica.AInt.ofInt 1)
+    let t4 ← Agentica.AInt.mul streams hidden
+    Pure.pure (Agentica.AInt.ne t3 t4)
+  if t5 then
+    return ([] : List AInt)
+  return [(Agentica.AInt.ofInt 0), lowrank, lowrank, streams]
+
+def splits_cover? (splits : List AInt) (total : AInt) : M Bool := do
+  let t2 ← if (if Agentica.AInt.lt total (Agentica.AInt.ofInt 1) then true else Agentica.AInt.lt (Agentica.List.size splits) (Agentica.AInt.ofInt 2)) then Pure.pure true else do
+    let t1 ← Agentica.AInt.mod (Agentica.List.size splits) (Agentica.AInt.ofInt 2)
+    Pure.pure (Agentica.AInt.ne t1 (Agentica.AInt.ofInt 0))
+  if t2 then
+    return false
+  let mut «at» := (Agentica.AInt.ofInt 0)
+  let pairs ← Agentica.AInt.div (Agentica.List.size splits) (Agentica.AInt.ofInt 2)
+  for i in Agentica.Range.exclusive (Agentica.AInt.ofInt 0) pairs do
+    let t3 ← Agentica.AInt.mul (Agentica.AInt.ofInt 2) i
+    let off ← Agentica.List.at splits t3
+    let t4 ← Agentica.AInt.mul (Agentica.AInt.ofInt 2) i
+    let t5 ← Agentica.AInt.add t4 (Agentica.AInt.ofInt 1)
+    let size ← Agentica.List.at splits t5
+    if (if Agentica.AInt.ne off «at» then true else Agentica.AInt.lt size (Agentica.AInt.ofInt 1)) then
+      return false
+    «at» ← Agentica.AInt.add «at» size
+  return Agentica.AInt.eq «at» total
+
 end Agentica.Ml.Tensor.ShapeRules
