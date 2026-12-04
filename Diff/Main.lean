@@ -73,6 +73,11 @@ def showUnwrap (r : M Bytes) : String :=
 
 def showList (xs : List AInt) : String := s!"list {showInts (xs.map (·.bits.toInt))}"
 
+def showBoolM (r : M Bool) : String :=
+  match r with
+  | .ok b => s!"bool {b}"
+  | .error e => s!"halt {e.code}"
+
 def showListM (r : M (List AInt)) : String :=
   match r with
   | .ok xs => showList xs
@@ -334,6 +339,36 @@ def int (n : Int) : AInt := AInt.ofInt n
 def mk (fn : String) (args : List String) (expected : String) : Case :=
   { fn := fn, args := args, expected := expected }
 
+/-- The slot cache rules: small capacities (the model lists the range), and
+the edges of the arithmetic of `slot_range`. -/
+def slotCases : List Case := Id.run do
+  let mut out : List Case := []
+  let useds : List (List Int) := [[], [0], [1], [0, 1], [2, 0, 1], [0, 1, 2, 3], [3, 1], [-1, 5], [0, 0, 2]]
+  for used in useds do
+    for cap in [-1, 0, 1, 2, 3, 4, 5] do
+      out := out ++ [mk "free_slot" [showInts used, toString cap] (showM (free_slot (ints used) (int cap))),
+        mk "slots_valid" [showInts used, toString cap] (showBoolM (slots_valid (ints used) (int cap)))]
+  for highest in [-2, -1, 0, 1, 2, 3, 4, 5, 7, 8, 9, 16, intMax] do
+    for cap in [-1, 0, 1, 2, 3, 4, 6, 8, 16, 17] do
+      out := out ++ [mk "slot_width" [toString highest, toString cap]
+        (showM (slot_width (int highest) (int cap)))]
+  for r in [-1, 0, 1, 3, intMax, intMin] do
+    out := out ++ [mk "slot_of_row" [toString r] (showM (slot_of_row (int r))),
+      mk "slot_prefill_start" [toString r] (showListM (slot_prefill_start (int r)))]
+    for p in [0, 5, -1] do
+      out := out ++ [mk "slot_write_index" [toString r, toString p]
+        (showListM (slot_write_index (int r) (int p)))]
+  out := out ++ [mk "slot_write_axes" [] (showListM slot_write_axes)]
+  let big : Int := 3037000500
+  -- [2, 1, 1, 2^62]: slot 1 starts at 2^62, and its end 2^63 overflows.
+  let shapes : List (List Int) := [[4, 2, 8, 16], [1, 1, 1, 1], [3, 0, 5, 2], [2, 3], [], [4, 2, big, big],
+    [2, big, 1, big], [2, 1, 1, 4611686018427387904]]
+  for shape in shapes do
+    for slot in [0, 1, 3, -1, intMax] do
+      out := out ++ [mk "slot_range" [showInts shape, toString slot]
+        (showListM (slot_range (ints shape) (int slot)))]
+  return out
+
 /-- The functions of ml's `ShapeRules` (`Agentica/Ml/Tensor/ShapeRules.lean`).
 The ranks and the ranges stay small: the Lean model lists every value of a
 range. -/
@@ -400,6 +435,7 @@ def cases : List Case := Id.run do
     for b in [[3], [2, 3], [4, 3], [4, 1, 3], [5, 6, 7], []] do
       out := out ++ [mk "broadcast_mismatch" [showInts a, showInts b]
           (showM (broadcast_mismatch (ints a) (ints b)))]
+  out := out ++ slotCases
   return out
 
 /-- Random cases from `seed`, `count` per function: small shapes with an
@@ -426,7 +462,9 @@ def randomCases (seed : UInt64) (count : Nat) : List Case := Id.run do
     let (kv, s7) := randomIn s6 (-1) 9
     let (q, s8) := randomInts s7
     let (to, s9) := randomInts s8
-    s := s9
+    let (cap, s10) := randomIn s9 (-1) 10
+    let (r, s11) := randomInt s10
+    s := s11
     out := out ++
       [mk "offset" [showInts shape, showInts index] (showM (offset (ints shape) (ints index))),
        mk "folded_index" [toString h, toString i, toString g, toString seq]
@@ -436,7 +474,17 @@ def randomCases (seed : UInt64) (count : Nat) : List Case := Id.run do
        mk "gqa_folded_query" [showInts q, toString kv]
          (showListM (gqa_folded_query (ints q) (int kv))),
        mk "broadcast_mismatch" [showInts q, showInts to]
-         (showM (broadcast_mismatch (ints q) (ints to)))]
+         (showM (broadcast_mismatch (ints q) (ints to))),
+       mk "free_slot" [showInts (q.map (· % 8)), toString cap]
+         (showM (free_slot (ints (q.map (· % 8))) (int cap))),
+       mk "slots_valid" [showInts (q.map (· % 8)), toString cap]
+         (showBoolM (slots_valid (ints (q.map (· % 8))) (int cap))),
+       mk "slot_width" [toString h, toString cap] (showM (slot_width (int h) (int cap))),
+       mk "slot_of_row" [toString r] (showM (slot_of_row (int r))),
+       mk "slot_write_index" [toString r, toString h]
+         (showListM (slot_write_index (int r) (int h))),
+       mk "slot_prefill_start" [toString r] (showListM (slot_prefill_start (int r))),
+       mk "slot_range" [showInts to, toString h] (showListM (slot_range (ints to) (int h)))]
   return out
 
 end Shape

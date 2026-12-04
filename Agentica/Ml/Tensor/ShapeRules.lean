@@ -8,6 +8,7 @@ import Agentica.Prelude.Int.Mul
 import Agentica.Prelude.Int.Neg
 import Agentica.Prelude.List
 import Agentica.Prelude.List.Append
+import Agentica.Prelude.List.Include
 import Agentica.Prelude.Range
 import Agentica.Prelude.Result
 import Agentica.Prelude.RuntimeError
@@ -125,5 +126,54 @@ def broadcast_mismatch («from» to : List AInt) : M AInt := do
     if t5 then
       return i
   Agentica.AInt.neg (Agentica.AInt.ofInt 1)
+
+def free_slot (used : List AInt) (capacity : AInt) : M AInt := do
+  for s in Agentica.Range.exclusive (Agentica.AInt.ofInt 0) capacity do
+    if (!(Agentica.List.include? used s)) then
+      return s
+  Agentica.AInt.neg (Agentica.AInt.ofInt 1)
+
+def slot_width (highest capacity : AInt) : M AInt := do
+  let mut width := (Agentica.AInt.ofInt 1)
+  for _ in Agentica.Range.exclusive (Agentica.AInt.ofInt 0) capacity do
+    let t1 ← Agentica.AInt.add highest (Agentica.AInt.ofInt 1)
+    if (if Agentica.AInt.ge width t1 then true else Agentica.AInt.ge width capacity) then
+      if Agentica.AInt.gt width capacity then
+        return capacity
+      return width
+    width ← Agentica.AInt.mul width (Agentica.AInt.ofInt 2)
+  return capacity
+
+def slot_of_row (row : AInt) : M AInt := do
+  return row
+
+def slot_write_index (row position : AInt) : M (List AInt) := do
+  let t1 ← Agentica.Ml.Tensor.ShapeRules.slot_of_row row
+  return [t1, position]
+
+def slot_write_axes : M (List AInt) := do
+  return [(Agentica.AInt.ofInt 0), (Agentica.AInt.ofInt 2)]
+
+def slot_prefill_start (slot : AInt) : M (List AInt) := do
+  return [slot, (Agentica.AInt.ofInt 0), (Agentica.AInt.ofInt 0), (Agentica.AInt.ofInt 0)]
+
+def slot_range (shape : List AInt) (slot : AInt) : M (List AInt) := do
+  let t1 ← Agentica.List.at shape (Agentica.AInt.ofInt 1)
+  let t2 ← Agentica.List.at shape (Agentica.AInt.ofInt 2)
+  let t3 ← Agentica.AInt.mul t1 t2
+  let t4 ← Agentica.List.at shape (Agentica.AInt.ofInt 3)
+  let size ← Agentica.AInt.mul t3 t4
+  let t5 ← Agentica.AInt.mul slot size
+  let t6 ← Agentica.AInt.add slot (Agentica.AInt.ofInt 1)
+  let t7 ← Agentica.AInt.mul t6 size
+  return [t5, t7]
+
+def slots_valid (slots : List AInt) (capacity : AInt) : M Bool := do
+  let mut seen := ([] : List AInt)
+  for s in slots do
+    if (if (if Agentica.AInt.lt s (Agentica.AInt.ofInt 0) then true else Agentica.AInt.ge s capacity) then true else Agentica.List.include? seen s) then
+      return false
+    seen := Agentica.List.append seen s
+  return true
 
 end Agentica.Ml.Tensor.ShapeRules
