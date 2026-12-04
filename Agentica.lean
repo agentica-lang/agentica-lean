@@ -7,12 +7,16 @@ import Agentica.Ml.Tensor.ShapeRules.Proofs.Gqa
 import Agentica.Ml.Tensor.ShapeRules.Proofs.Matmul
 import Agentica.Ml.Tensor.ShapeRules.Proofs.Offset
 import Agentica.Ml.Tensor.ShapeRules.Proofs.Slots
+import Agentica.Ml.Tensor.ShapeRules.Proofs.VHeads
+import Agentica.Ml.Tensor.ShapeRules.Proofs.Splits
 import Agentica.Model.BatchMatmul
 import Agentica.Model.Broadcast
 import Agentica.Model.Gqa
 import Agentica.Model.Matmul
 import Agentica.Model.Offset
 import Agentica.Model.SlotWrites
+import Agentica.Model.Splits
+import Agentica.Model.VHeads
 import Agentica.Model.Slots
 import Agentica.Prelude.Bytes
 import Agentica.Prelude.Bytes.FromList

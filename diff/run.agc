@@ -23,7 +23,8 @@ SHAPE_ARGS = {
   "matmul_lhs_contract": "", "matmul_shape": "lli", "batch_matmul_batch": "i", "batch_matmul_contract": "i",
   "broadcast_dims": "ii", "broadcast_mismatch": "ll", "free_slot": "li", "slot_width": "ii", "slot_of_row": "i",
   "slot_write_index": "ii", "slot_write_axes": "", "slot_prefill_start": "i", "slot_range": "li", "slots_valid": "li",
-  "dot": "lllli",
+  "dot": "lllli", "v_head_order": "ii", "v_head_inverse": "ii", "attn_qkv_gate_splits": "liiiii",
+  "ssm_qkv_splits": "liiii", "ssm_beta_alpha_splits": "lii", "hc_down_inject_splits": "liii", "splits_cover?": "li",
 }
 
 def call_add(a: Int, b: Int) -> String = "int #{a + b}"
@@ -461,6 +462,28 @@ def call_slot_range(shape: List[Int], slot: Int) -> String = "list #{ints_text(S
 
 def call_slots_valid(slots: List[Int], capacity: Int) -> String = "bool #{ShapeRules.slots_valid(slots, capacity)}"
 
+def call_v_head_order(k: Int, v: Int) -> String = "list #{ints_text(ShapeRules.v_head_order(k, v))}"
+
+def call_v_head_inverse(k: Int, v: Int) -> String = "list #{ints_text(ShapeRules.v_head_inverse(k, v))}"
+
+def call_attn_qkv_gate_splits(shape: List[Int], hidden: Int, k: Int, kd: Int, v: Int, vd: Int) -> String
+  "list #{ints_text(ShapeRules.attn_qkv_gate_splits(shape, hidden, k, kd, v, vd))}"
+end
+
+def call_ssm_qkv_splits(shape: List[Int], k: Int, kd: Int, v: Int, vd: Int) -> String
+  "list #{ints_text(ShapeRules.ssm_qkv_splits(shape, k, kd, v, vd))}"
+end
+
+def call_ssm_beta_alpha_splits(shape: List[Int], hidden: Int, v: Int) -> String
+  "list #{ints_text(ShapeRules.ssm_beta_alpha_splits(shape, hidden, v))}"
+end
+
+def call_hc_down_inject_splits(shape: List[Int], hidden: Int, lowrank: Int, streams: Int) -> String
+  "list #{ints_text(ShapeRules.hc_down_inject_splits(shape, hidden, lowrank, streams))}"
+end
+
+def call_splits_cover(splits: List[Int], total: Int) -> String = "bool #{ShapeRules.splits_cover?(splits, total)}"
+
 # The hand model `dot` of Agentica/Model/Matmul.lean against ml's `Reference.matmul`, on Ints that floats hold
 # exactly (below 2^53): on axis 1 the weight is transposed first. The result is the shape, then the values.
 def call_dot(x_shape: List[Int], xs: List[Int], w_shape: List[Int], ws: List[Int], axis: Int) -> String
@@ -533,6 +556,13 @@ def run_shape_case(name: String, args: List[String]) -> String
     "slot_prefill_start" -> call_slot_prefill_start(ints[0])
     "slot_range" -> call_slot_range(lists[0], ints[0])
     "slots_valid" -> call_slots_valid(lists[0], ints[0])
+    "v_head_order" -> call_v_head_order(ints[0], ints[1])
+    "v_head_inverse" -> call_v_head_inverse(ints[0], ints[1])
+    "attn_qkv_gate_splits" -> call_attn_qkv_gate_splits(lists[0], ints[0], ints[1], ints[2], ints[3], ints[4])
+    "ssm_qkv_splits" -> call_ssm_qkv_splits(lists[0], ints[0], ints[1], ints[2], ints[3])
+    "ssm_beta_alpha_splits" -> call_ssm_beta_alpha_splits(lists[0], ints[0], ints[1])
+    "hc_down_inject_splits" -> call_hc_down_inject_splits(lists[0], ints[0], ints[1], ints[2])
+    "splits_cover?" -> call_splits_cover(lists[0], ints[0])
     "dot" -> call_dot(lists[0], lists[1], lists[2], lists[3], ints[0])
     _ -> call_broadcast_mismatch(lists[0], lists[1])
   end
