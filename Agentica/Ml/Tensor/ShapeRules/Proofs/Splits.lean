@@ -11,11 +11,11 @@ import Agentica.Model.Splits
   `hc_down_inject_splits_eq`: on natural sizes whose parts fit in an `Int`,
   the translated splits are the models;
 - G1 `*_splits_bad`: on any `AInt`, a rank other than 2 or a size argument
-  below 1 (`streams` below 2) gives `[]`; a shape that does not match gives
-  `[]` through the links; `splits_cover_nil_eq`: `[]` never covers. Not
-  covered: negative shape entries (difftested), and sizes whose parts overflow
-  an `Int`, where ml raises `RUNTIME-INTEGER-OVERFLOW` instead of returning
-  `[]` (difftested);
+  below 1 (`streams` below 2) gives `[]`; a shape that does not match, or
+  `v % k ≠ 0`, gives `[]` through the links; `splits_cover_nil_eq`: `[]` never
+  covers. Not proved, only difftested: negative shape entries, any input whose
+  parts overflow an `Int` (when the earlier checks pass, ml raises
+  `RUNTIME-INTEGER-OVERFLOW` instead of returning `[]`);
 - G4 `*_splits_cover`: a non-empty translated split covers `shape[0]` by the
   translated `splits_cover?`; with `splits_cover_eq` and
   `Model.cover_partition`, each row of `0...shape[0]` is in exactly one part.
