@@ -18,7 +18,9 @@ it used to transpose `w` and contract on axis 0:
 
 `Agentica/Ml/Tensor/ShapeRules/Proofs/Matmul.lean` ties the shapes to the
 translated code. The model is written from the spec, so it is trusted like the
-prelude (README.md); a difftest against ml's `Reference.matmul` is #41.
+prelude (README.md); the differential test checks `dot` against ml's
+`Reference.matmul`, on axis 1 after `Reference.transpose` (`dot` cases in
+`Diff/Main.lean`).
 -/
 
 namespace Agentica.Model

@@ -12,7 +12,9 @@
 # one of them (scripts/difftest.py checks).
 import Binary from "std/binary"
 import Loops from "../samples/loops"
+import Reference from "../vendor/ml/tensor/src/reference"
 import ShapeRules from "../vendor/ml/tensor/src/shape_rules"
+import Types from "../vendor/ml/tensor/src/types"
 
 # The argument kinds of each function of ml's ShapeRules: `l` a list of Ints, `i` an Int, `b` a Bool.
 SHAPE_ARGS = {
@@ -21,6 +23,7 @@ SHAPE_ARGS = {
   "matmul_lhs_contract": "", "matmul_shape": "lli", "batch_matmul_batch": "i", "batch_matmul_contract": "i",
   "broadcast_dims": "ii", "broadcast_mismatch": "ll", "free_slot": "li", "slot_width": "ii", "slot_of_row": "i",
   "slot_write_index": "ii", "slot_write_axes": "", "slot_prefill_start": "i", "slot_range": "li", "slots_valid": "li",
+  "dot": "lllli",
 }
 
 def call_add(a: Int, b: Int) -> String = "int #{a + b}"
@@ -458,6 +461,33 @@ def call_slot_range(shape: List[Int], slot: Int) -> String = "list #{ints_text(S
 
 def call_slots_valid(slots: List[Int], capacity: Int) -> String = "bool #{ShapeRules.slots_valid(slots, capacity)}"
 
+# The hand model `dot` of Agentica/Model/Matmul.lean against ml's `Reference.matmul`, on Ints that floats hold
+# exactly (below 2^53): on axis 1 the weight is transposed first. The result is the shape, then the values.
+def call_dot(x_shape: List[Int], xs: List[Int], w_shape: List[Int], ws: List[Int], axis: Int) -> String
+  return "harness bad case: dot axis #{axis}" if axis != 0 and axis != 1
+  case dot_values(x_shape, xs, w_shape, ws, axis)
+    ok(items) -> "list #{ints_text(items)}"
+    error(e) -> "harness Reference: #{e.message}"
+  end
+end
+
+def dot_values(x_shape: List[Int], xs: List[Int], w_shape: List[Int], ws: List[Int], axis: Int) -> Result[List[Int]]
+  x = Reference.make(x_shape, Types.Dtype.F64, xs.map { |v| v.to_f })
+  w = Reference.make(w_shape, Types.Dtype.F64, ws.map { |v| v.to_f })
+  if axis == 1
+    w = try Reference.transpose(w)
+  end
+
+  t = try Reference.matmul(x, w)
+  items = t.shape
+  for v in try Reference.data_of(t)
+    return error("too large for exact floats: #{v}") if v.abs > 9007199254740992.0
+    items = items.push(v.round)
+  end
+
+  ok(items)
+end
+
 # A case of ml's ShapeRules: each argument parsed by its kind, then the call.
 def run_shape_case(name: String, args: List[String]) -> String
   kinds = SHAPE_ARGS[name].split("").select { |c| c != "" }
@@ -503,6 +533,7 @@ def run_shape_case(name: String, args: List[String]) -> String
     "slot_prefill_start" -> call_slot_prefill_start(ints[0])
     "slot_range" -> call_slot_range(lists[0], ints[0])
     "slots_valid" -> call_slots_valid(lists[0], ints[0])
+    "dot" -> call_dot(lists[0], lists[1], lists[2], lists[3], ints[0])
     _ -> call_broadcast_mismatch(lists[0], lists[1])
   end
 end

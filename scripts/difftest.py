@@ -40,7 +40,7 @@ FUNCTIONS = {
     "gqa_context_shape", "gqa_batch_dims", "folded_index", "offset", "matmul_rhs_contract",
     "matmul_lhs_contract", "matmul_shape", "batch_matmul_batch", "batch_matmul_contract",
     "broadcast_dims", "broadcast_mismatch", "free_slot", "slot_width", "slot_of_row",
-    "slot_write_index", "slot_write_axes", "slot_prefill_start", "slot_range", "slots_valid",
+    "slot_write_index", "slot_write_axes", "slot_prefill_start", "slot_range", "slots_valid", "dot",
 }
 MIN_CASES = 40
 # Functions with fewer possible inputs than MIN_CASES: every input is a case.
@@ -53,7 +53,7 @@ FEW_INPUTS = {"gqa_batch_dims": 1, "matmul_lhs_contract": 1, "matmul_rhs_contrac
 HARNESS = {
     "main", "run_case", "arity", "takes_bytes", "parse_bytes", "result_text", "bytes_text", "error_text",
     "parse_ints", "run_list_case", "result_bytes_text", "run_ints_case", "ints_text",
-    "run_shape_case",
+    "run_shape_case", "dot_values",
 }
 PROGRAM = "diff/run.agc"
 
