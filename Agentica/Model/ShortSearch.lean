@@ -18,12 +18,18 @@ The code being modelled is `search` (the `Effect.Blocks` walk) in
   classes the call takes, concatenated over the calls of the pair, and
   `ownTake`, true only when every recorded take call of the pair is where
   the caller itself takes a lock its plain `CC_ACQUIRES` names, and
-  `allForwarded`, true only when every plain `CC_ACQUIRES` lock of the
-  callee is implemented by the caller (checked per lock; the locks its
-  legs implement may be different locks of the caller). Both are
-  builder-set records (see the list below
-  of what cchecker must change to produce them; today the builder sets
-  `ownTake` only on known-take calls). Class `0`
+  `allForwarded`, true only when, for an annotated callee, every plain
+  `CC_ACQUIRES` lock of the callee is implemented by the caller
+  (per-lock instantiated-path test against the caller's plain locks;
+  legs may implement different locks), and for a `Known.TAKES` call,
+  every lock taken on the edge implements a caller lock
+  (`implements_take?` on the argument); both AND-aggregated over the
+  calls of the pair in `graph_of`. Both are builder-set records (see
+  the list below of what cchecker must change to produce them; today
+  the builder sets `ownTake` only on known-take calls). Builder
+  invariant: a plain call records no locks (`classes = []`), and such
+  an edge has `ownTake = false`, so the suppressed-own-take branch
+  never fires on a plain edge. Class `0`
   is the untellable class `""`; other numbers are class codes. A class is
   short when it is not `0` and is in the given short list (`short_class?`:
   a named or inferred class, never `""`).
@@ -57,8 +63,10 @@ The code being modelled is `search` (the `Effect.Blocks` walk) in
 - A non-short take on an undefined callee blocks (the call itself is the
   blocking take). A non-short take on a defined callee enters it
   unsuppressed; the take is then counted where the callee's own body makes
-  it. A plain call (no classes) enters a defined callee unsuppressed and
-  does nothing by its lock classes at an undefined one. A short take on
+  it. A plain call (no classes; by the builder invariant above such an
+  edge has `ownTake = false`, so the suppressed-own-take branch cannot
+  fire on it) enters a defined callee unsuppressed and does nothing by
+  its lock classes at an undefined one. A short take on
   an undefined callee
   is skipped.
 - `ownTake` is decided by full argument path (`implements_take?`):
@@ -85,16 +93,21 @@ the intended ones; the current builder does not produce all of them):
 
 - `with_call` (`src/unit.agc`) must record `ownTake` for annotated
   forwarding calls, not only for `Known.TAKES` calls, and must record
-  `allForwarded`: every plain `CC_ACQUIRES` lock of the callee
-  implemented by the caller, checked per lock by comparing the
-  *instantiated* callee lock path (its root renamed by argument
-  position, its tail kept) against the caller's lock paths — not by
-  `implements_take?` on the argument alone, which misses a lock past
-  the parameter (a callee lock `*p->big` reached with argument `g`,
-  where the caller implements `g->big`). Today only `Known.TAKES` calls record `ownTake`,
-  so the forwarding pins below assume records the current builder does
-  not produce. Both fields aggregate over the calls of a pair in
-  `graph_of`, as `own_takes` does.
+  `allForwarded`: for an annotated callee, every plain `CC_ACQUIRES`
+  lock of the callee implemented by the caller (per-lock
+  instantiated-path test against the caller's plain locks; legs may
+  implement different locks — the instantiated callee lock path, root
+  renamed by argument position and tail kept, compared against the
+  caller's lock paths, not `implements_take?` on the argument alone,
+  which misses a lock past the parameter: a callee lock `*p->big`
+  reached with argument `g`, where the caller implements `g->big`; an
+  annotated callee with no plain locks gives `allForwarded = false`,
+  matching `forwards_all?` in cchecker), and for a `Known.TAKES` call,
+  every lock taken on the edge implements a caller lock
+  (`implements_take?` on the argument); both AND-aggregated over the
+  calls of the pair in `graph_of`, as `own_takes` does. Today only
+  `Known.TAKES` calls record `ownTake`, so the forwarding pins below
+  assume records the current builder does not produce.
 - `implements_take?` must keep a root subscript suffix when it renames
   the root by parameter position (today it replaces the whole root
   component by the parameter name, so a root `m[0]` loses its suffix).
@@ -733,6 +746,8 @@ example : shortEdge [1] ⟨0, 1, [1, 0], false, false⟩ = false := by decide
 example : shortEdge [1] ⟨0, 1, [0], false, false⟩ = false := by decide
 example : shortEdge [1] ⟨0, 1, [], false, false⟩ = false := by decide
 example : shortEdge [1] ⟨0, 1, [1, 2], false, false⟩ = false := by decide
+-- Class `0` is never short, even when the short list names it.
+example : shortEdge [0, 1] ⟨0, 1, [0], false, false⟩ = false := by decide
 
 /- Multi-caller order dependence. Nodes: 0 start, 1 and 2 intermediates,
 3 the shared helper H, 4 the lock leaf (undefined). A reaches H on a short
