@@ -22,6 +22,7 @@ import Agentica.Model.Splits
 import Agentica.Model.TiledHeads
 import Agentica.Model.VHeads
 import Agentica.Model.Slots
+import Agentica.Model.ShortSearch
 import Agentica.Prelude.Bytes
 import Agentica.Prelude.Bytes.FromList
 import Agentica.Prelude.Bytes.Plus
