@@ -21,7 +21,9 @@ The code being modelled is `search` (the `Effect.Blocks` walk) in
   `allForwarded`, true only when, for an annotated callee, every plain
   `CC_ACQUIRES` lock of the callee is implemented by the caller
   (per-lock instantiated-path test against the caller's plain locks;
-  legs may implement different locks), and for a `Known.TAKES` call,
+  legs may implement different locks; an annotated callee with no
+  plain locks gives `allForwarded = false`), and for a `Known.TAKES`
+  call,
   every lock taken on the edge implements a caller lock
   (`implements_take?` on the argument); both AND-aggregated over the
   calls of the pair in `graph_of`. Both are builder-set records (see
@@ -155,6 +157,7 @@ caller itself takes), and whether every lock taken on this edge is
 implemented by the caller (`allForwarded`, builder-set: every plain
 `CC_ACQUIRES` lock of the callee implemented by the caller, checked
 per lock — the locks its legs implement may be different caller locks;
+an annotated callee with no plain locks gives `allForwarded = false`;
 for a known take, every lock taken on the edge implements a caller
 lock). See the header list of what cchecker must change. -/
 structure Edge where
