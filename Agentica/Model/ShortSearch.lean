@@ -18,8 +18,10 @@ The code being modelled is `search` (the `Effect.Blocks` walk) in
   classes the call takes, concatenated over the calls of the pair, and
   `ownTake`, true only when every recorded take call of the pair is where
   the caller itself takes a lock its plain `CC_ACQUIRES` names, and
-  `allForwarded`, true only when every lock recorded on the edge is that
-  same forwarded lock. Both are builder-set records (see the list below
+  `allForwarded`, true only when every plain `CC_ACQUIRES` lock of the
+  callee is implemented by the caller (checked per lock; the locks its
+  legs implement may be different locks of the caller). Both are
+  builder-set records (see the list below
   of what cchecker must change to produce them; today the builder sets
   `ownTake` only on known-take calls). Class `0`
   is the untellable class `""`; other numbers are class codes. A class is
@@ -30,19 +32,22 @@ The code being modelled is `search` (the `Effect.Blocks` walk) in
 - a mode is `(node, suppressed)`. The start mode is unsuppressed. A defined
   callee reached on a short edge (classes nonempty and all short) is
   entered suppressed: its own annotated take was already judged at that
-  edge, so it is not counted again — but only when the own-take edge also
-  has `allForwarded`: an edge that takes the forwarded lock *and* another
-  lock the caller does not implement (the callee's other annotated lock)
-  was not judged whole at the entry edge, so that edge is not suppressed
-  and the callee is entered unsuppressed instead. Suppression is a
-  property of the
+  edge, so it is not counted again. For a *non-short* own-take edge that
+  needs `allForwarded` as well: a non-short edge that takes a lock the
+  caller implements *and* another lock it does not (the callee's other
+  annotated lock) was not judged whole at the entry edge, so it is not
+  suppressed and the callee is entered unsuppressed instead. An
+  own-take edge whose classes are all short at this edge needs no
+  `allForwarded`: the short-edge justification enters its callee
+  suppressed independently, as `short_takes?` precedents. Suppression
+  is a property of the
   *entry*, not of the node: the same helper entered on a non-short edge is
   also reached unsuppressed, and then its own take counts. That is what
   makes the verdict independent of the order edges are visited in (the
   breadth-first walk in `search` marks a node suppressed on its first
   visit only, which is the order bug this model rules out by construction).
-- An own-take edge offered to a suppressed entry, with `allForwarded`,
-  does not block and does not stop the walk:
+- An own-take edge offered to a suppressed entry, with `allForwarded`
+  (or short at this edge), does not block and does not stop the walk:
   a defined callee is still entered, suppressed, so what its body does
   after the take still counts. The take is the same lock all the way down
   a forwarding chain (`gate(m) { lock_it(m); }`), and the inner edges
@@ -64,7 +69,9 @@ The code being modelled is `search` (the `Effect.Blocks` walk) in
   `m[0]` is a different path from `m`. Path components are Nat codes in
   the examples; a root component packs name and suffix as
   `name * 10 + suffix`, and reading the suffix back (`% 10`) assumes
-  suffix codes are `< 10` (see `implementsTake`).
+  suffix codes are `< 10` (see `implementsTake`). `implementsTake` is
+  unspecified for root suffixes `>= 10`; the examples and model words
+  stay within suffix `< 10`.
 
 Deliberately out of scope (inputs the search checks elsewhere, not part of
 the lock-edge question): stopped/trusted marks (`cut?`), cold and noreturn,
@@ -79,17 +86,29 @@ the intended ones; the current builder does not produce all of them):
 - `with_call` (`src/unit.agc`) must record `ownTake` for annotated
   forwarding calls, not only for `Known.TAKES` calls, and must record
   `allForwarded`: every plain `CC_ACQUIRES` lock of the callee
-  implemented by the caller, checked per lock by the full-path test of
-  `implements_take?`. Today only `Known.TAKES` calls record `ownTake`,
+  implemented by the caller, checked per lock by comparing the
+  *instantiated* callee lock path (its root renamed by argument
+  position, its tail kept) against the caller's lock paths — not by
+  `implements_take?` on the argument alone, which misses a lock past
+  the parameter (a callee lock `*p->big` reached with argument `g`,
+  where the caller implements `g->big`). Today only `Known.TAKES` calls record `ownTake`,
   so the forwarding pins below assume records the current builder does
   not produce. Both fields aggregate over the calls of a pair in
   `graph_of`, as `own_takes` does.
 - `implements_take?` must keep a root subscript suffix when it renames
   the root by parameter position (today it replaces the whole root
   component by the parameter name, so a root `m[0]` loses its suffix).
-- The `Blocks` walk must suppress an own-take edge only when both
-  `ownTake` and `allForwarded` hold for it; suppressing on `ownTake`
-  alone would also suppress the callee's other locks.
+- The `Blocks` walk must suppress a *non-short* own-take edge only
+  when both `ownTake` and `allForwarded` hold for it; suppressing on
+  `ownTake` alone would also suppress the callee's other locks. (A
+  short own-take edge is entered suppressed by the short-edge
+  justification regardless of `allForwarded`.)
+- The walk must *enter* a defined callee reached on a suppressed
+  own-take edge, suppressed — enqueue it as suppressed rather than
+  skipping it (`next`); only an undefined callee is skipped. The body
+  after the take counts: in the forwarding-chain pin below, node 4's
+  blocking call made by `lock_it` after its take is reached exactly
+  this way.
 
 What is proven here (for well-formed problems: the start and every edge
 endpoints are listed nodes):
@@ -119,9 +138,12 @@ abbrev Mode := Nat × Bool
 /-- One aggregated call edge: the locks the call takes, as class codes
 (`0` is the untellable class), whether it is the caller helper's own
 annotated take (`implements_take?` on the argument path: some lock the
-caller itself takes), and whether every lock recorded on the edge is
-that same forwarded lock (`allForwarded`, builder-set; see the header
-list of what cchecker must change). -/
+caller itself takes), and whether every lock taken on this edge is
+implemented by the caller (`allForwarded`, builder-set: every plain
+`CC_ACQUIRES` lock of the callee implemented by the caller, checked
+per lock — the locks its legs implement may be different caller locks;
+for a known take, every lock taken on the edge implements a caller
+lock). See the header list of what cchecker must change. -/
 structure Edge where
   caller : Nat
   callee : Nat
@@ -158,10 +180,12 @@ def shortEdge (shorts : List Nat) (e : Edge) : Bool :=
   decide (e.classes ≠ []) && e.classes.all (shortClass shorts)
 
 /-- Offer edge `e` to a caller entered with flag `sup`: suppress the take
-when it is the own take of a suppressed entry and every lock on the edge
-is the forwarded lock (the callee is still entered, suppressed, if
-defined, so its body after the take counts); enter a defined
-callee reached on a short edge suppressed and skip an undefined one; enter
+when it is a non-short own take of a suppressed entry and every lock on
+the edge is implemented by the caller (`allForwarded`) (the callee is
+still entered, suppressed, if defined, so its body after the take
+counts); enter a defined callee reached on a short edge suppressed (a
+short own-take edge needs no `allForwarded`) and skip an undefined one
+after a short edge; enter
 a defined callee on any other edge (a take or a plain call) unsuppressed;
 count a non-short take on an undefined callee as blocking; a plain call on
 an undefined callee does nothing by its lock classes. -/
@@ -827,5 +851,24 @@ loop stays in the suppressed mode forever and nothing blocks. -/
 example : blocks [1] ⟨0, [0, 1, 2], [0, 1],
     [⟨0, 1, [1], false, false⟩, ⟨1, 1, [0], true, true⟩,
      ⟨1, 2, [0], true, true⟩]⟩ = false := by decide
+
+/- Builder-definition pin for `allForwarded`: gate forwards `*a` and
+`*b` to lock_multi (legs `a -> x`, `b -> y` implement *different* gate
+locks), so every plain lock of lock_multi is implemented by gate and
+`allForwarded` is true — the same-lock reading of the field would say
+false here and wrongly block. Nodes: 0 start, 1 gate, 2 lock_multi,
+3 the known lock (undefined). -/
+example : blocks [1] ⟨0, [0, 1, 2, 3], [0, 1, 2],
+    [⟨0, 1, [1], false, false⟩, ⟨1, 2, [0, 0], true, true⟩,
+     ⟨2, 3, [0], true, true⟩]⟩ = false := by decide
+
+/- Short-at-this-edge pin: the 1->2 own-take edge is short (`[1]`) but
+`allForwarded` is false. It is still entered suppressed, by the
+short-edge justification alone (`short_takes?` precedent), independently
+of `allForwarded`; `allForwarded` governs only the non-short own-take
+case. Node 2's own takes are therefore suppressed and nothing blocks. -/
+example : blocks [1] ⟨0, [0, 1, 2, 3], [0, 1, 2],
+    [⟨0, 1, [1], false, false⟩, ⟨1, 2, [1], true, false⟩,
+     ⟨2, 3, [0, 0], true, true⟩]⟩ = false := by decide
 
 end Agentica.Model.ShortSearch
