@@ -17,7 +17,11 @@ The code being modelled is `search` (the `Effect.Blocks` walk) in
 - an edge is the aggregated record of one caller/callee pair: the lock
   classes the call takes, concatenated over the calls of the pair, and
   `ownTake`, true only when every recorded take call of the pair is where
-  the caller itself takes a lock its plain `CC_ACQUIRES` names. Class `0`
+  the caller itself takes a lock its plain `CC_ACQUIRES` names, and
+  `allForwarded`, true only when every lock recorded on the edge is that
+  same forwarded lock. Both are builder-set records (see the list below
+  of what cchecker must change to produce them; today the builder sets
+  `ownTake` only on known-take calls). Class `0`
   is the untellable class `""`; other numbers are class codes. A class is
   short when it is not `0` and is in the given short list (`short_class?`:
   a named or inferred class, never `""`).
@@ -26,13 +30,19 @@ The code being modelled is `search` (the `Effect.Blocks` walk) in
 - a mode is `(node, suppressed)`. The start mode is unsuppressed. A defined
   callee reached on a short edge (classes nonempty and all short) is
   entered suppressed: its own annotated take was already judged at that
-  edge, so it is not counted again. Suppression is a property of the
+  edge, so it is not counted again — but only when the own-take edge also
+  has `allForwarded`: an edge that takes the forwarded lock *and* another
+  lock the caller does not implement (the callee's other annotated lock)
+  was not judged whole at the entry edge, so that edge is not suppressed
+  and the callee is entered unsuppressed instead. Suppression is a
+  property of the
   *entry*, not of the node: the same helper entered on a non-short edge is
   also reached unsuppressed, and then its own take counts. That is what
   makes the verdict independent of the order edges are visited in (the
   breadth-first walk in `search` marks a node suppressed on its first
   visit only, which is the order bug this model rules out by construction).
-- A suppressed own-take edge does not block and does not stop the walk:
+- An own-take edge offered to a suppressed entry, with `allForwarded`,
+  does not block and does not stop the walk:
   a defined callee is still entered, suppressed, so what its body does
   after the take still counts. The take is the same lock all the way down
   a forwarding chain (`gate(m) { lock_it(m); }`), and the inner edges
@@ -43,7 +53,8 @@ The code being modelled is `search` (the `Effect.Blocks` walk) in
   blocking take). A non-short take on a defined callee enters it
   unsuppressed; the take is then counted where the callee's own body makes
   it. A plain call (no classes) enters a defined callee unsuppressed and
-  does nothing at an undefined one. A short take on an undefined callee
+  does nothing by its lock classes at an undefined one. A short take on
+  an undefined callee
   is skipped.
 - `ownTake` is decided by full argument path (`implements_take?`):
   `implementsTake annotated arg` matches the roots by parameter position
@@ -52,12 +63,33 @@ The code being modelled is `search` (the `Effect.Blocks` walk) in
   `*m` is the bare parameter `m` (the deref is erased on both sides), and
   `m[0]` is a different path from `m`. Path components are Nat codes in
   the examples; a root component packs name and suffix as
-  `name * 10 + suffix`.
+  `name * 10 + suffix`, and reading the suffix back (`% 10`) assumes
+  suffix codes are `< 10` (see `implementsTake`).
 
 Deliberately out of scope (inputs the search checks elsewhere, not part of
 the lock-edge question): stopped/trusted marks (`cut?`), cold and noreturn,
-returns-at-once, pointer slots, wrapper takes of `short_locks`, and a
-callee that blocks itself by mark. The model covers the lock-take edges.
+returns-at-once, pointer slots, wrapper takes of `short_locks`, and
+callees that block themselves by mark or by belonging to a blocking
+library family (`has?` in `search`), which count whatever their lock
+classes. The model covers the lock-take edges.
+
+What cchecker must change to match this model (the edge records above are
+the intended ones; the current builder does not produce all of them):
+
+- `with_call` (`src/unit.agc`) must record `ownTake` for annotated
+  forwarding calls, not only for `Known.TAKES` calls, and must record
+  `allForwarded`: every plain `CC_ACQUIRES` lock of the callee
+  implemented by the caller, checked per lock by the full-path test of
+  `implements_take?`. Today only `Known.TAKES` calls record `ownTake`,
+  so the forwarding pins below assume records the current builder does
+  not produce. Both fields aggregate over the calls of a pair in
+  `graph_of`, as `own_takes` does.
+- `implements_take?` must keep a root subscript suffix when it renames
+  the root by parameter position (today it replaces the whole root
+  component by the parameter name, so a root `m[0]` loses its suffix).
+- The `Blocks` walk must suppress an own-take edge only when both
+  `ownTake` and `allForwarded` hold for it; suppressing on `ownTake`
+  alone would also suppress the callee's other locks.
 
 What is proven here (for well-formed problems: the start and every edge
 endpoints are listed nodes):
@@ -85,13 +117,17 @@ counted again), `false` an unsuppressed one. -/
 abbrev Mode := Nat × Bool
 
 /-- One aggregated call edge: the locks the call takes, as class codes
-(`0` is the untellable class), and whether it is the caller helper's own
-annotated take (`implements_take?` on the argument path). -/
+(`0` is the untellable class), whether it is the caller helper's own
+annotated take (`implements_take?` on the argument path: some lock the
+caller itself takes), and whether every lock recorded on the edge is
+that same forwarded lock (`allForwarded`, builder-set; see the header
+list of what cchecker must change). -/
 structure Edge where
   caller : Nat
   callee : Nat
   classes : List Nat
   ownTake : Bool
+  allForwarded : Bool
 deriving DecidableEq, Repr
 
 /-- A problem instance: the start node, the listed nodes, the defined
@@ -122,14 +158,15 @@ def shortEdge (shorts : List Nat) (e : Edge) : Bool :=
   decide (e.classes ≠ []) && e.classes.all (shortClass shorts)
 
 /-- Offer edge `e` to a caller entered with flag `sup`: suppress the take
-when it is the own take of a suppressed entry (the callee is still entered,
-suppressed, if defined, so its body after the take counts); enter a defined
+when it is the own take of a suppressed entry and every lock on the edge
+is the forwarded lock (the callee is still entered, suppressed, if
+defined, so its body after the take counts); enter a defined
 callee reached on a short edge suppressed and skip an undefined one; enter
 a defined callee on any other edge (a take or a plain call) unsuppressed;
 count a non-short take on an undefined callee as blocking; a plain call on
-an undefined callee does nothing. -/
+an undefined callee does nothing by its lock classes. -/
 def edgeStep (shorts defined : List Nat) (sup : Bool) (e : Edge) : Outcome :=
-  if sup && e.ownTake then
+  if sup && e.ownTake && e.allForwarded then
     if e.callee ∈ defined then .go (e.callee, true) else .dead
   else if shortEdge shorts e then
     if e.callee ∈ defined then .go (e.callee, true) else .dead
@@ -144,7 +181,10 @@ annotation's parameter name, as `implements_take?` does), so the root
 names themselves are not compared — but a subscript suffix on the root
 component is part of the path and must match, and the whole tail must
 match (`q->mu` is not `q->big`). In the examples a root component packs
-name and suffix as `name * 10 + suffix` (plain `0`, `[0]` suffix `1`);
+name and suffix as `name * 10 + suffix` (plain suffix `0`, `[0]` suffix
+`1`), which is sound only under the assumption that suffix codes are
+`< 10` (the examples use only `0` and `1`); a pair encoding would avoid
+the assumption at the cost of reworking every example path;
 tail components are compared whole, subscript already merged into their
 code. The deref spelling `*m` and the bare parameter `m` are the same
 path (the `*` is erased in a lock text and `bare` drops it in an
@@ -664,81 +704,128 @@ example : implementsTake [30] [] = false := by decide
 
 -- A short edge records short locks; one untellable lock spoils it, and a
 -- plain call is not a short take.
-example : shortEdge [1] ⟨0, 1, [1], false⟩ = true := by decide
-example : shortEdge [1] ⟨0, 1, [1, 0], false⟩ = false := by decide
-example : shortEdge [1] ⟨0, 1, [0], false⟩ = false := by decide
-example : shortEdge [1] ⟨0, 1, [], false⟩ = false := by decide
-example : shortEdge [1] ⟨0, 1, [1, 2], false⟩ = false := by decide
+example : shortEdge [1] ⟨0, 1, [1], false, false⟩ = true := by decide
+example : shortEdge [1] ⟨0, 1, [1, 0], false, false⟩ = false := by decide
+example : shortEdge [1] ⟨0, 1, [0], false, false⟩ = false := by decide
+example : shortEdge [1] ⟨0, 1, [], false, false⟩ = false := by decide
+example : shortEdge [1] ⟨0, 1, [1, 2], false, false⟩ = false := by decide
 
 /- Multi-caller order dependence. Nodes: 0 start, 1 and 2 intermediates,
 3 the shared helper H, 4 the lock leaf (undefined). A reaches H on a short
 edge, B on a big one; H's own take (class 0, untellable from inside) blocks
 exactly when H is also reached unsuppressed, whichever edge comes first. -/
 example : blocks [1] ⟨0, [0, 1, 2, 3, 4], [0, 1, 2, 3],
-    [⟨0, 1, [], false⟩, ⟨1, 3, [1], false⟩, ⟨0, 2, [], false⟩,
-     ⟨2, 3, [2], false⟩, ⟨3, 4, [0], true⟩]⟩ = true := by decide
+    [⟨0, 1, [], false, false⟩, ⟨1, 3, [1], false, false⟩, ⟨0, 2, [], false, false⟩,
+     ⟨2, 3, [2], false, false⟩, ⟨3, 4, [0], true, true⟩]⟩ = true := by decide
 example : blocks [1] ⟨0, [0, 1, 2, 3, 4], [0, 1, 2, 3],
-    [⟨3, 4, [0], true⟩, ⟨2, 3, [2], false⟩, ⟨0, 2, [], false⟩,
-     ⟨1, 3, [1], false⟩, ⟨0, 1, [], false⟩]⟩ = true := by decide
+    [⟨3, 4, [0], true, true⟩, ⟨2, 3, [2], false, false⟩, ⟨0, 2, [], false, false⟩,
+     ⟨1, 3, [1], false, false⟩, ⟨0, 1, [], false, false⟩]⟩ = true := by decide
 -- The short route alone suppresses H's own take: clean.
 example : blocks [1] ⟨0, [0, 1, 3, 4], [0, 1, 3],
-    [⟨0, 1, [], false⟩, ⟨1, 3, [1], false⟩, ⟨3, 4, [0], true⟩]⟩ = false := by decide
+    [⟨0, 1, [], false, false⟩, ⟨1, 3, [1], false, false⟩, ⟨3, 4, [0], true, true⟩]⟩ = false := by decide
 
 /- Forwarding wrapper. Nodes: 0 start, 1 gate, 2 lock_it, 3 the known lock
 (defined list is 0,1,2; 3 is undefined). On a short lock the wrapper is
-clean: gate's edge to lock_it is gate's own take, judged at the outer edge.
+clean: gate's edge to lock_it is gate's own take (ownTake and
+allForwarded both hold on the chain edges), judged at the outer edge.
 On a big lock the same chain blocks at the known lock. -/
 example : blocks [1] ⟨0, [0, 1, 2, 3], [0, 1, 2],
-    [⟨0, 1, [1], false⟩, ⟨1, 2, [0], implementsTake [30] [30]⟩,
-     ⟨2, 3, [0], implementsTake [30] [30]⟩]⟩ = false := by decide
+    [⟨0, 1, [1], false, false⟩, ⟨1, 2, [0], implementsTake [30] [30], true⟩,
+     ⟨2, 3, [0], implementsTake [30] [30], true⟩]⟩ = false := by decide
 example : blocks [1] ⟨0, [0, 1, 2, 3], [0, 1, 2],
-    [⟨0, 1, [2], false⟩, ⟨1, 2, [0], implementsTake [30] [30]⟩,
-     ⟨2, 3, [0], implementsTake [30] [30]⟩]⟩ = true := by decide
+    [⟨0, 1, [2], false, false⟩, ⟨1, 2, [0], implementsTake [30] [30], true⟩,
+     ⟨2, 3, [0], implementsTake [30] [30], true⟩]⟩ = true := by decide
 
 /- The body after the take counts, also through a forwarding chain. Node 4
 is an undefined blocking call lock_it makes after taking. -/
 example : blocks [1] ⟨0, [0, 1, 2, 3, 4], [0, 1, 2],
-    [⟨0, 1, [1], false⟩, ⟨1, 2, [0], implementsTake [30] [30]⟩,
-     ⟨2, 3, [0], implementsTake [30] [30]⟩, ⟨2, 4, [2], false⟩]⟩ = true := by decide
+    [⟨0, 1, [1], false, false⟩, ⟨1, 2, [0], implementsTake [30] [30], true⟩,
+     ⟨2, 3, [0], implementsTake [30] [30], true⟩, ⟨2, 4, [2], false, false⟩]⟩ = true := by decide
 
 /- A defined helper on a short edge is entered (not skipped whole): its own
 take is suppressed, what it does after still blocks. Nodes: 0 start, 1 H,
 2 the lock, 3 a blocking call after the take. -/
 example : blocks [1] ⟨0, [0, 1, 2, 3], [0, 1],
-    [⟨0, 1, [1], false⟩, ⟨1, 2, [0], true⟩, ⟨1, 3, [2], false⟩]⟩ = true := by decide
+    [⟨0, 1, [1], false, false⟩, ⟨1, 2, [0], true, true⟩, ⟨1, 3, [2], false, false⟩]⟩ = true := by decide
 
 /- A plain call from a suppressed helper enters its callee unsuppressed:
 that helper's own untellable take is a different lock, not judged at the
 outer edge. Nodes: 0 start, 1 H, 2 P, 3 the lock. -/
 example : blocks [1] ⟨0, [0, 1, 2, 3], [0, 1, 2],
-    [⟨0, 1, [1], false⟩, ⟨1, 2, [], false⟩, ⟨2, 3, [0], true⟩]⟩ = true := by decide
+    [⟨0, 1, [1], false, false⟩, ⟨1, 2, [], false, false⟩, ⟨2, 3, [0], true, true⟩]⟩ = true := by decide
 
 /- Multi-lock helper with one untellable lock is not judged short by its
 told lock. Nodes: 0 start, 1 H, 2 the lock. -/
 example : blocks [1] ⟨0, [0, 1, 2], [0, 1],
-    [⟨0, 1, [1, 0], false⟩, ⟨1, 2, [0], implementsTake [30] [30]⟩]⟩ = true := by decide
+    [⟨0, 1, [1, 0], false, false⟩, ⟨1, 2, [0], implementsTake [30] [30], true⟩]⟩ = true := by decide
 example : blocks [1] ⟨0, [0, 1, 2], [0, 1],
-    [⟨0, 1, [1], false⟩, ⟨1, 2, [0], implementsTake [30] [30]⟩]⟩ = false := by decide
+    [⟨0, 1, [1], false, false⟩, ⟨1, 2, [0], implementsTake [30] [30], true⟩]⟩ = false := by decide
 
 /- Same root, different field: H's annotated lock is `q->mu` (path tail 1);
 the take inside H spells `q->big` (tail 2), so it is not H's own take and
 is not suppressed by the short entry. Nodes: 0 start, 1 H, 2 the lock. -/
 example : blocks [1] ⟨0, [0, 1, 2], [0, 1],
-    [⟨0, 1, [1], false⟩, ⟨1, 2, [0], implementsTake [90, 1] [70, 2]⟩]⟩ = true := by decide
+    [⟨0, 1, [1], false, false⟩, ⟨1, 2, [0], implementsTake [90, 1] [70, 2], false⟩]⟩ = true := by decide
 example : blocks [1] ⟨0, [0, 1, 2], [0, 1],
-    [⟨0, 1, [1], false⟩, ⟨1, 2, [0], implementsTake [90, 1] [70, 1]⟩]⟩ = false := by decide
+    [⟨0, 1, [1], false, false⟩, ⟨1, 2, [0], implementsTake [90, 1] [70, 1], true⟩]⟩ = false := by decide
 
 /- Subscript spelling in the graph: the annotated lock is the bare `m`,
 the argument is `m[0]`, so the inner take is not the own take. -/
 example : blocks [1] ⟨0, [0, 1, 2], [0, 1],
-    [⟨0, 1, [1], false⟩, ⟨1, 2, [0], implementsTake [30] [31]⟩]⟩ = true := by decide
+    [⟨0, 1, [1], false, false⟩, ⟨1, 2, [0], implementsTake [30] [31], false⟩]⟩ = true := by decide
 
 /- A declared-only (undefined) helper is judged by its recorded classes:
 non-short counts as the blocking take, all-short is skipped, and a plain
 call to it does nothing. Nodes: 0 start, 1 the undefined helper. -/
-example : blocks [1] ⟨0, [0, 1], [0], [⟨0, 1, [2], false⟩]⟩ = true := by decide
-example : blocks [1] ⟨0, [0, 1], [0], [⟨0, 1, [1], false⟩]⟩ = false := by decide
-example : blocks [1] ⟨0, [0, 1], [0], [⟨0, 1, [], false⟩]⟩ = false := by decide
-example : blocks [1] ⟨0, [0, 1], [0], [⟨0, 1, [0], false⟩]⟩ = true := by decide
+example : blocks [1] ⟨0, [0, 1], [0], [⟨0, 1, [2], false, false⟩]⟩ = true := by decide
+example : blocks [1] ⟨0, [0, 1], [0], [⟨0, 1, [1], false, false⟩]⟩ = false := by decide
+example : blocks [1] ⟨0, [0, 1], [0], [⟨0, 1, [], false, false⟩]⟩ = false := by decide
+example : blocks [1] ⟨0, [0, 1], [0], [⟨0, 1, [0], false, false⟩]⟩ = true := by decide
+
+/- Suppression must not ignore the edge's other locks. Nodes: 0 start,
+1 gate, 2 lock_multi, 3 the known lock (undefined). Gate forwards its
+short lock to lock_multi, but lock_multi's edge to the known lock also
+takes a second lock (class 2) that gate's annotation does not implement:
+the 1->2 edge is gate's own take, yet `allForwarded` is false, so it is
+not suppressed and node 2 is entered unsuppressed. Its own takes then
+count. -/
+example : blocks [1] ⟨0, [0, 1, 2, 3], [0, 1, 2],
+    [⟨0, 1, [1], false, false⟩, ⟨1, 2, [0, 2], true, false⟩,
+     ⟨2, 3, [0, 0], true, true⟩]⟩ = true := by decide
+
+/- Pass-through variant: the 1->2 classes look exactly like the clean
+forwarding pin (`[0]`), but `allForwarded` is false — lock_multi's
+second lock is ultimately the root's big lock, passed through gate
+without being implemented by gate's annotation. The classes alone
+cannot tell the two edges apart; the builder-set field can, and the
+edge must not be suppressed. -/
+example : blocks [1] ⟨0, [0, 1, 2, 3], [0, 1, 2],
+    [⟨0, 1, [1], false, false⟩, ⟨1, 2, [0], true, false⟩,
+     ⟨2, 3, [0, 0], true, true⟩]⟩ = true := by decide
+
+/- Plain second route: H is short-entered via node 1 and plain-entered
+via node 2, so it is also reached unsuppressed and its own take must
+count, whichever route a walk happens to take first. Nodes: 0 start,
+1 and 2 intermediates, 3 H, 4 the lock (undefined). -/
+example : blocks [1] ⟨0, [0, 1, 2, 3, 4], [0, 1, 2, 3],
+    [⟨0, 1, [], false, false⟩, ⟨1, 3, [1], false, false⟩,
+     ⟨0, 2, [], false, false⟩, ⟨2, 3, [], false, false⟩,
+     ⟨3, 4, [0], true, true⟩]⟩ = true := by decide
+
+/- Self-loop, plain edge: H (node 1) calls itself with no locks. Entered
+suppressed on the short edge from the start, the plain self-loop
+re-enters H unsuppressed, so its own take (class 0 to the undefined
+node 2) counts. The cycle terminates because there are only two modes
+per node. -/
+example : blocks [1] ⟨0, [0, 1, 2], [0, 1],
+    [⟨0, 1, [1], false, false⟩, ⟨1, 1, [], false, false⟩,
+     ⟨1, 2, [0], true, true⟩]⟩ = true := by decide
+
+/- Self-loop, own take: H's only way back to itself is its own take
+(node 2 is the lock it takes), suppressed on the short entry, so the
+loop stays in the suppressed mode forever and nothing blocks. -/
+example : blocks [1] ⟨0, [0, 1, 2], [0, 1],
+    [⟨0, 1, [1], false, false⟩, ⟨1, 1, [0], true, true⟩,
+     ⟨1, 2, [0], true, true⟩]⟩ = false := by decide
 
 end Agentica.Model.ShortSearch
