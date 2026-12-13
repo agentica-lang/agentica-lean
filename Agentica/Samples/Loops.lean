@@ -3,6 +3,8 @@ import Agentica.Prelude.Int
 import Agentica.Prelude.Int.Arith
 import Agentica.Prelude.Int.Bits
 import Agentica.Prelude.Int.Compare
+import Agentica.Prelude.Int.Div
+import Agentica.Prelude.Int.Mul
 import Agentica.Prelude.Int.Neg
 import Agentica.Prelude.Int.ShiftLeft
 import Agentica.Prelude.List
@@ -139,9 +141,28 @@ def sum_empty_range (a : AInt) : M Bool := do
   let t1 ← Agentica.Samples.Loops.sum_range a a
   return Agentica.AInt.eq t1 (Agentica.AInt.ofInt 0)
 
+def small_divisor (n : AInt) : M Bool := do
+  return (if (if (if Agentica.AInt.eq n (Agentica.AInt.ofInt 1) then true else Agentica.AInt.eq n (Agentica.AInt.ofInt 2)) then true else Agentica.AInt.eq n (Agentica.AInt.ofInt 5)) then true else Agentica.AInt.eq n (Agentica.AInt.ofInt 10))
+
+def ten_div_mul (n : AInt) : M Bool := do
+  let t1 ← Agentica.AInt.div (Agentica.AInt.ofInt 10) n
+  let t2 ← Agentica.AInt.mul t1 n
+  return Agentica.AInt.eq t2 (Agentica.AInt.ofInt 10)
+
 /-- The law `sum_empty_range`: its `Bool` is true whatever the input. A runtime
 error is not success. -/
 def sum_empty_range_law : Prop :=
   ∀ (a : AInt), Agentica.Samples.Loops.sum_empty_range a = .ok true
+
+/-- The law `ten_div_mul` under the precondition `small_divisor`: if `small_divisor` is
+`.ok true` for an input, `ten_div_mul` is `.ok true` too. A runtime error
+in either is not success. -/
+def ten_div_mul_law : Prop :=
+  ∀ (n : AInt), Agentica.Samples.Loops.small_divisor n = .ok true → Agentica.Samples.Loops.ten_div_mul n = .ok true
+
+/-- The witness that the precondition `small_divisor` of the law `ten_div_mul` is
+`.ok true` for some input, so the law is not vacuous. -/
+def ten_div_mul_law_witness : Prop :=
+  ∃ (n : AInt), Agentica.Samples.Loops.small_divisor n = .ok true
 
 end Agentica.Samples.Loops

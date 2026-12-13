@@ -544,18 +544,223 @@ def test_escapes_a_law_parameter_that_is_a_keyword() -> Result[Void]
   Test.assert(text.include?("∀ («at» : AInt), Agentica.Out.self «at» = .ok true\n"), text)
 end
 
+def test_writes_a_law_with_a_precondition() -> Result[Void]
+  source = <<~AGC
+    def in_range(n: Int) -> Bool = 0 <= n and n <= 2
+
+    def double_half(n: Int) -> Bool = n / 2 * 2 == n
+  AGC
+  text = try translate_requires(source, ["in_range", "double_half"], ["double_half"], {"double_half": "in_range"})
+  try Test.assert(
+    text.include?(
+      <<~LEAN,
+    /-- The law `double_half` under the precondition `in_range`: if `in_range` is
+    `.ok true` for an input, `double_half` is `.ok true` too. A runtime error
+    in either is not success. -/
+    def double_half_law : Prop :=
+      ∀ (n : AInt), Agentica.Out.in_range n = .ok true → Agentica.Out.double_half n = .ok true
+
+    /-- The witness that the precondition `in_range` of the law `double_half` is
+    `.ok true` for some input, so the law is not vacuous. -/
+    def double_half_law_witness : Prop :=
+      ∃ (n : AInt), Agentica.Out.in_range n = .ok true
+  LEAN
+    ),
+    text,
+  )
+
+  Test.assert(text.end_with?("\n\nend Agentica.Out\n"), text)
+end
+
+def test_writes_a_law_with_a_precondition_over_no_parameters() -> Result[Void]
+  source = <<~AGC
+    def ready() -> Bool = 0 == 0
+
+    def is_ready() -> Bool = 0 == 1
+  AGC
+  text = try translate_requires(source, ["ready", "is_ready"], ["is_ready"], {"is_ready": "ready"})
+  try Test.assert(
+    text.include?("def is_ready_law : Prop :=\n  Agentica.Out.ready = .ok true → Agentica.Out.is_ready = .ok true\n"),
+    text,
+  )
+
+  Test.assert(text.include?("def is_ready_law_witness : Prop :=\n  Agentica.Out.ready = .ok true\n"), text)
+end
+
+def test_writes_a_law_with_a_precondition_over_every_parameter() -> Result[Void]
+  source = <<~AGC
+    def fits(n: Int, ys: List[Int]) -> Bool = n == n and ys.size == ys.size
+
+    def fits_law(a: Int, xs: List[Int]) -> Bool = a == a and xs.size == xs.size
+  AGC
+  text = try translate_requires(source, ["fits", "fits_law"], ["fits_law"], {"fits_law": "fits"})
+  try Test.assert(
+    text.include?(
+      "∀ (a : AInt) (xs : List AInt), Agentica.Out.fits a xs = .ok true → Agentica.Out.fits_law a xs = .ok true\n",
+    ),
+    text,
+  )
+
+  Test.assert(text.include?("∃ (a : AInt) (xs : List AInt), Agentica.Out.fits a xs = .ok true\n"), text)
+end
+
+def test_writes_a_precondition_only_for_the_law_that_has_one() -> Result[Void]
+  source = <<~AGC
+    def small(n: Int) -> Bool = n == 1
+
+    def guarded(n: Int) -> Bool = n == 1
+
+    def plain(n: Int) -> Bool = n == n
+  AGC
+  text = try translate_requires(source, ["small", "guarded", "plain"], ["guarded", "plain"], {"guarded": "small"})
+  try Test.assert(text.include?("def guarded_law_witness : Prop :="), text)
+  try Test.assert(
+    text.include?(
+      <<~LEAN,
+    /-- The law `plain`: its `Bool` is true whatever the input. A runtime
+    error is not success. -/
+    def plain_law : Prop :=
+      ∀ (n : AInt), Agentica.Out.plain n = .ok true
+  LEAN
+    ),
+    text,
+  )
+
+  Test.assert(!text.include?("plain_law_witness"), text)
+end
+
+def test_refuses_a_precondition_that_is_not_a_function() -> Result[Void]
+  source = "def even_zero(n: Int) -> Bool = n == 0\n"
+  refused_requires(
+    source,
+    ["even_zero"],
+    ["even_zero"],
+    {"even_zero": "missing_req"},
+    "even_zero: its precondition missing_req is no such function with a body",
+  )
+end
+
+def test_refuses_a_precondition_that_is_not_a_root() -> Result[Void]
+  source = <<~AGC
+    def small(n: Int) -> Bool = n == 1
+
+    def checked(n: Int) -> Bool = n == n
+  AGC
+  refused_requires(
+    source,
+    ["checked"],
+    ["checked"],
+    {"checked": "small"},
+    "checked: its precondition small is not a function of the job's roots",
+  )
+end
+
+def test_refuses_a_precondition_that_does_not_return_Bool() -> Result[Void]
+  source = <<~AGC
+    def small_count(n: Int) -> Int = n
+
+    def checked(n: Int) -> Bool = n == n
+  AGC
+  refused_requires(
+    source,
+    ["small_count", "checked"],
+    ["checked"],
+    {"checked": "small_count"},
+    "checked: its precondition small_count returns Bool, not Int",
+  )
+end
+
+def test_refuses_a_precondition_with_different_arity() -> Result[Void]
+  source = <<~AGC
+    def small(n: Int) -> Bool = n == 1
+
+    def pair_checked(a: Int, b: Int) -> Bool = a == b
+  AGC
+  refused_requires(
+    source,
+    ["small", "pair_checked"],
+    ["pair_checked"],
+    {"pair_checked": "small"},
+    "pair_checked: its precondition small has 1 parameters, not 2",
+  )
+end
+
+def test_refuses_a_precondition_with_different_parameter_types() -> Result[Void]
+  source = <<~AGC
+    def sized(xs: List[Int], b: Int) -> Bool = xs.size == b
+
+    def pair_checked(a: Int, b: Int) -> Bool = a == b
+  AGC
+  refused_requires(
+    source,
+    ["sized", "pair_checked"],
+    ["pair_checked"],
+    {"pair_checked": "sized"},
+    "pair_checked: its precondition sized has different parameter types",
+  )
+end
+
+def test_refuses_a_precondition_with_an_empty_name() -> Result[Void]
+  source = "def even(n: Int) -> Bool = n.bit_and(1) == 0\n"
+  refused_requires(source, ["even"], ["even"], {"even": ""}, "even: its precondition has an empty name")
+end
+
+def test_refuses_a_law_as_its_own_precondition() -> Result[Void]
+  source = "def even(n: Int) -> Bool = n.bit_and(1) == 0\n"
+  refused_requires(source, ["even"], ["even"], {"even": "even"}, "even: its precondition is the law itself")
+end
+
+def test_refuses_requires_for_a_law_that_is_not_listed() -> Result[Void]
+  source = "def even(n: Int) -> Bool = n.bit_and(1) == 0\n"
+  refused_requires(source, ["even"], ["even"], {"ghost": "even"}, "ghost: listed in requires but not in laws")
+end
+
+def test_refuses_a_law_witness_whose_name_is_taken() -> Result[Void]
+  source = <<~AGC
+    def small(n: Int) -> Bool = n == 1
+
+    def is_small(n: Int) -> Bool = n == 1
+
+    def is_small_law_witness(n: Int) -> Bool = n == n
+  AGC
+  refused_requires(
+    source,
+    ["small", "is_small", "is_small_law_witness"],
+    ["is_small"],
+    {"is_small": "small"},
+    "is_small: the name is_small_law_witness of its law witness is a function",
+  )
+end
+
 private
 
 def translate(source: String, roots: List[String]) -> Result[String] = translate_laws(source, roots, [])
 
 def translate_laws(source: String, roots: List[String], laws: List[String]) -> Result[String]
+  translate_requires(source, roots, laws, {})
+end
+
+def translate_requires(
+  source: String,
+  roots: List[String],
+  laws: List[String],
+  requires: Map[String, String],
+) -> Result[String]
   path = "translator_fixture.agc"
   session = Analysis.workspace()
     |> Analysis.open()
     |> Analysis.update(path, source)
 
   found = try Analysis.bodies(session, path)
-  job = Lean.Job(source: path, roots: roots, path: "Out.lean", namespace: "Agentica.Out", laws: laws)
+  job = Lean.Job(
+    source: path,
+    roots: roots,
+    path: "Out.lean",
+    namespace: "Agentica.Out",
+    laws: laws,
+    requires: requires,
+  )
+
   Lean.translate(job, found)
 end
 
@@ -574,6 +779,19 @@ end
 
 def refused_law(source: String, roots: List[String], laws: List[String], part: String) -> Result[Void]
   case translate_laws(source, roots, laws)
+    ok(text) -> error("translated:\n#{text}")
+    error(e) -> Test.assert(e.message.include?(part), e.message)
+  end
+end
+
+def refused_requires(
+  source: String,
+  roots: List[String],
+  laws: List[String],
+  requires: Map[String, String],
+  part: String,
+) -> Result[Void]
+  case translate_requires(source, roots, laws, requires)
     ok(text) -> error("translated:\n#{text}")
     error(e) -> Test.assert(e.message.include?(part), e.message)
   end

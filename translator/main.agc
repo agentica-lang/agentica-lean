@@ -21,9 +21,10 @@ JOBS = [
     source: "samples/loops.agc",
     roots: [
       "sum_range", "count_even", "first_above", "walk", "prefix_sums", "index_of", "unique_reversed", "bump",
-      "count_inclusive", "grow", "twice", "pairs_to", "walk_from", "sum_empty_range",
+      "count_inclusive", "grow", "twice", "pairs_to", "walk_from", "sum_empty_range", "small_divisor", "ten_div_mul",
     ],
-    laws: ["sum_empty_range"],
+    laws: ["sum_empty_range", "ten_div_mul"],
+    requires: {"ten_div_mul": "small_divisor"},
     path: "Agentica/Samples/Loops.lean",
     namespace: "Agentica.Samples.Loops",
   ),

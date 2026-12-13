@@ -157,6 +157,10 @@ def call_sum_range(a: Int, b: Int) -> String = "int #{Loops.sum_range(a, b)}"
 
 def call_sum_empty_range(a: Int) -> String = "bool #{Loops.sum_empty_range(a)}"
 
+def call_small_divisor(a: Int) -> String = "bool #{Loops.small_divisor(a)}"
+
+def call_ten_div_mul(a: Int) -> String = "bool #{Loops.ten_div_mul(a)}"
+
 def call_count_even(a: Int, b: Int) -> String = "int #{Loops.count_even(a, b)}"
 
 def call_first_above(a: Int, b: Int) -> String = result_text(Loops.first_above(a, b))
@@ -375,7 +379,8 @@ end
 # readers, `length` and `at`; -1 for a name the harness does not know.
 def arity(name: String) -> Int
   one = name == "bit_not" or name == "from_int" or name == "length" or name == "neg" or name == "frame"
-  one = one or name == "sum_empty_range"
+  one = one or name == "sum_empty_range" or name == "small_divisor"
+  one = one or name == "ten_div_mul"
   sized = name.start_with?("wrap_") or name.end_with?("_to_i")
   return 1 if one or sized or name.start_with?("write_")
   two = [
@@ -665,6 +670,10 @@ def run_case(name: String, args: List[String]) -> String
     return call_neg(ints[0])
   elsif name == "sum_empty_range"
     return call_sum_empty_range(ints[0])
+  elsif name == "small_divisor"
+    return call_small_divisor(ints[0])
+  elsif name == "ten_div_mul"
+    return call_ten_div_mul(ints[0])
   elsif name == "write_u8"
     return call_write_u8(ints[0])
   elsif name == "write_i8"

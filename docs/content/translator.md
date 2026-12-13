@@ -47,9 +47,19 @@ def sum_empty_range_law : Prop :=
 
 - Every parameter is quantified, and the run must end with `.ok true`. A runtime error is not success, and neither is `.ok false`.
 - Only a law that the job lists gets a proposition. The others keep their `M` type.
-- The translator refuses a law that is not a `Bool` function, is not one of the job's functions, is listed twice, or whose `NAME_law` name is already a function.
-- The proof is not generated: it is written by hand beside the generated file. `Agentica/Samples/Loops/Proofs/` proves the law of `samples/loops.agc`.
-- The differential test runs a law as an ordinary `Bool` function on both sides.
+- A law may carry a precondition: another `Bool` function over the same parameters, named in the job's `requires` map. Then the proposition is the implication from the precondition being `.ok true` (a runtime error there is not success), and the translator also writes `NAME_law_witness`, that the precondition holds for some input, so an impossible precondition cannot pass silently:
+
+```lean
+def ten_div_mul_law : Prop :=
+  ∀ (n : AInt), Agentica.Samples.Loops.small_divisor n = .ok true → Agentica.Samples.Loops.ten_div_mul n = .ok true
+
+def ten_div_mul_law_witness : Prop :=
+  ∃ (n : AInt), Agentica.Samples.Loops.small_divisor n = .ok true
+```
+
+- The translator refuses a law that is not a `Bool` function, is not one of the job's functions, is listed twice, or whose `NAME_law` name is already a function; and likewise a precondition that is not a `Bool` function of the job's functions over the law's parameters, is the law itself, or whose `NAME_law_witness` name is already a function.
+- The proofs are not generated: they are written by hand beside the generated file. `Agentica/Samples/Loops/Proofs/` proves the laws of `samples/loops.agc`, both halves of the preconditioned one included.
+- The differential test runs a law, and its precondition when it has one, as ordinary `Bool` functions on both sides.
 
 ## What is not modelled
 
