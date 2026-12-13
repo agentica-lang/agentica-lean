@@ -169,29 +169,62 @@ def sum_empty_range_law : Prop :=
   ∀ (a : AInt), Agentica.Samples.Loops.sum_empty_range a = .ok true
 ```
 
+A law may carry a **precondition**: another `Bool` function over the same
+parameters, named in the job's `requires` map (`requires: {"ten_div_mul":
+"small_divisor"}`). Then `NAME_law` is the implication from the precondition,
+and the translator writes one more declaration, `NAME_law_witness`, that the
+precondition holds for some input:
+
+```lean
+def ten_div_mul_law : Prop :=
+  ∀ (n : AInt), Agentica.Samples.Loops.small_divisor n = .ok true → Agentica.Samples.Loops.ten_div_mul n = .ok true
+
+def ten_div_mul_law_witness : Prop :=
+  ∃ (n : AInt), Agentica.Samples.Loops.small_divisor n = .ok true
+```
+
 - **Opt-in.** Only a name in a job's `laws` gets a proposition; every other
-  function keeps its `M` type. `samples/loops.agc` lists one law today.
+  function keeps its `M` type. A name in `requires` gets the implication and
+  the witness instead. `samples/loops.agc` lists two laws today, `ten_div_mul`
+  with the precondition `small_divisor`.
 - **The shape.** Every parameter is quantified, in the order of the source
   (`∀ (a b : AInt)`), and the body is `= .ok true`. A translated function
   returns `M Bool`, so `.ok b` is a run that ended with `b`; a `halt` (a
   runtime error) is not `.ok true`, and `.ok false` is not either. So the law
-  says the property holds and the run finishes.
+  says the property holds and the run finishes. With a precondition the body
+  is that implication for every input: a runtime error in the precondition is
+  not `.ok true`, so the antecedent is false there, and a runtime error in
+  the law cannot satisfy the consequent.
+- **The witness.** An implication whose precondition never holds is vacuous,
+  so a preconditioned law also gets `NAME_law_witness`: some input makes the
+  precondition `.ok true`. Both propositions are generated, and both are
+  proved by hand; `scripts/check.sh` negates each half in a temporary project
+  and requires the matching proof to fail.
 - **No hardcoded example.** The translator reads the parameters and their
   types from `Analysis.bodies`, so the proposition follows the function: its
-  arity, its types and its name. Nothing in the translator names a parameter
-  or a value.
+  arity, its types and its name. A precondition is called by position with
+  the law's own parameters, so its parameter names need not agree. Nothing in
+  the translator names a parameter or a value.
 - **Refused, with the reason.** A law that is not one of the job's roots, is
   not a `Bool` function, is not a function of the file, is listed twice, or
-  whose `NAME_law` name is already a function of the file. `translator/lean_test.agc`
-  has a test for each.
-- **The proof.** The proposition is generated, so the proof is not: it is
-  written by hand in its own module beside the generated file
-  (`Agentica/Samples/Loops/Proofs/SumEmptyRange.lean`). A regenerated
-  translation never carries a proof with it, and a law that stops holding
-  breaks that module.
-- **The differential test.** `Diff/Main.lean` and `diff/run.agc` run a law as
-  an ordinary `Bool` function on both sides, at the edges of `Int` and at
-  random values. A law the translator wrote but the VM refuses shows there.
+  whose `NAME_law` name is already a function of the file. The same for a
+  precondition: it must be a `Bool` function of the job's roots over the
+  law's parameters (the same arity and parameter types, in order), it must
+  not be the law itself, a `requires` entry must name a law in `laws`, and
+  `NAME_law_witness` must not already be a function of the file.
+  `translator/lean_test.agc` has a test for each.
+- **The proof.** The propositions are generated, so the proofs are not: they
+  are written by hand in their own modules beside the generated file
+  (`Agentica/Samples/Loops/Proofs/SumEmptyRange.lean` for the unconditional
+  law, `Agentica/Samples/Loops/Proofs/TenDivMul.lean` for both halves of the
+  preconditioned one, by cases on the four values its precondition allows).
+  A regenerated translation never carries a proof with it, and a law that
+  stops holding breaks that module.
+- **The differential test.** `Diff/Main.lean` and `diff/run.agc` run a law,
+  and its precondition when it has one, as ordinary `Bool` functions on both
+  sides, at the edges of `Int` and at random values (`ten_div_mul` halts at
+  `0` with a division by zero, where `small_divisor` is false). A law the
+  translator wrote but the VM refuses shows there.
 
 ## Layout and the `--check` mode
 
@@ -209,8 +242,8 @@ def sum_empty_range_law : Prop :=
   written by hand, one file per group of readers, then `Write.lean` (the
   writers), `RoundTrip.lean` (each writer read back) and `Frame.lean`.
 - `Agentica/Samples/Loops.lean`: generated from `samples/loops.agc`, with the
-  loops and the law `sum_empty_range`. `Agentica/Samples/Loops/Proofs/`
-  proves the law by hand.
+  loops, the law `sum_empty_range`, and the preconditioned law `ten_div_mul`
+  with its witness. `Agentica/Samples/Loops/Proofs/` proves them by hand.
 - `Agentica/Ml/Tensor/ShapeRules.lean`: generated from ml's
   `tensor/src/shape_rules.agc`, read from `vendor/ml`. `scripts/ml.sh` puts
   the commit of `ml-commit` there, so that file pins the source as the

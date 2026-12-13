@@ -89,6 +89,46 @@ else
   fi
 fi
 
+# 5. Negate each half of the law with a precondition in the same temporary
+#    project, restoring the translation between them. Each translation must
+#    still build, and the hand proof must fail at the `rfl` of the negated
+#    half (the other half is unchanged, so it still passes on its own).
+negate_half() {
+  description=$1
+  pattern=$2
+  replacement=$3
+  statement=$4
+  cp Agentica/Samples/Loops.lean "$law"
+  if ! grep -qF "$statement" "$law"; then
+    echo "the $description $statement is not in $law"
+    status=1
+    return
+  fi
+  sed -i "s/$pattern/$replacement/" "$law"
+  if ! output=$(cd "$project" && lake build Agentica.Samples.Loops 2>&1); then
+    echo "the translation with the negated $description did not build"
+    echo "$output"
+    status=1
+  elif output=$(cd "$project" && lake build Agentica.Samples.Loops.Proofs.TenDivMul 2>&1); then
+    echo "the proof of ten_div_mul passed a negated $description"
+    status=1
+  elif ! grep -Eq '^error: Agentica/Samples/Loops/Proofs/TenDivMul\.lean:[0-9]+:[0-9]+: Tactic `rfl` failed:' <<<"$output"; then
+    echo "expected the negated $description to fail in the hand proof"
+    echo "$output"
+    status=1
+  fi
+}
+
+negate_half implication \
+  'ten_div_mul n = \.ok true' \
+  'ten_div_mul n = .ok false' \
+  'ten_div_mul n = .ok true'
+negate_half witness \
+  '∃ (n : AInt), Agentica\.Samples\.Loops\.small_divisor n = \.ok true' \
+  '∃ (n : AInt), Agentica.Samples.Loops.small_divisor n = .ok false' \
+  '∃ (n : AInt), Agentica.Samples.Loops.small_divisor n = .ok true'
+cp Agentica/Samples/Loops.lean "$law"
+
 # Rebuild the clean tree so .lake does not keep the axiom fixture's modules.
 if ! lake build --wfail >/dev/null; then
   echo "the clean tree does not build after the self-tests"

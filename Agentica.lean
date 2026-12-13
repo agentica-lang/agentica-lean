@@ -56,6 +56,7 @@ import Agentica.Prelude.UInt64.ShiftRight
 import Agentica.Prelude.UInt64.ToI
 import Agentica.Samples.Loops
 import Agentica.Samples.Loops.Proofs.SumEmptyRange
+import Agentica.Samples.Loops.Proofs.TenDivMul
 import Agentica.Std.Binary
 import Agentica.Std.Binary.Proofs.Frame
 import Agentica.Std.Binary.Proofs.Read8

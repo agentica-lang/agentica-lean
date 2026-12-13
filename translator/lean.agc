@@ -7,13 +7,17 @@ import Analysis from "std/analysis"
 ## module `namespace` (one Lean file), which is inside `Agentica` so that the prelude types keep their short names.
 ## Each function of `laws` is also a law: the file ends with the property `NAME_law`, that the function is `.ok true`
 ## for every input (`docs/translator.md`). A law must be a `roots` function returning `Bool`, and no function of the
-## file may already be called `NAME_law`.
+## file may already be called `NAME_law`. `requires` maps a law to a precondition: another `roots` function returning
+## `Bool` over the same parameters. The law is then the implication from the precondition, and the file also ends
+## with `NAME_law_witness`, that the precondition is `.ok true` for some input; no function of the file may already
+## be called that either.
 struct Job
   source: String
   roots: List[String]
   path: String
   namespace: String
   laws: List[String] = []
+  requires: Map[String, String] = {}
 end
 
 ## Translates `job` from `found`, the answer of `Analysis.bodies` for `job.source`: the text of the Lean file.
@@ -45,8 +49,15 @@ def translate(job: Job, found: Analysis.Bodies) -> Result[String]
 end
 
 ## The laws of a job, each a `def NAME_law : Prop` after the functions: every parameter quantified, and the result
-## `.ok true`. It is the only shape the translator writes for a law, and it is opt-in by `laws`.
+## `.ok true`. It is the only shape the translator writes for a law, and it is opt-in by `laws`. A law in
+## `job.requires` carries that precondition instead: the proposition is the implication from the precondition
+## being `.ok true`, and a `def NAME_law_witness : Prop` after it says the precondition is `.ok true` for some
+## input, so an impossible precondition cannot pass silently.
 def law_texts(job: Job, functions: Map[String, Analysis.Body]) -> Result[String]
+  for name in job.requires.keys
+    return error("#{name}: listed in requires but not in laws") if !job.laws.include?(name)
+  end
+
   seen: List[String] = []
   texts: List[String] = []
   for name in job.laws
@@ -62,16 +73,75 @@ def law_texts(job: Job, functions: Map[String, Analysis.Body]) -> Result[String]
     prop = "#{name}_law"
     return error("#{name}: the name #{prop} of its law is a function") if functions.key?(prop)
 
+    witness = "#{prop}_witness"
+    has_req = job.requires.key?(name)
+    req = ""
+    if has_req
+      req = job.requires[name]
+    end
+    if has_req
+      return error("#{name}: its precondition is the law itself") if req == name
+      return error("#{name}: its precondition has an empty name") if req == ""
+      return error("#{name}: its precondition #{req} is no such function with a body") if !functions.key?(req)
+
+      req_body = functions[req]
+      return error("#{name}: its precondition #{req} is not a function of the job's roots") if !job.roots.include?(req)
+      if req_body.result.name != "Bool"
+        return error("#{name}: its precondition #{req} returns Bool, not #{req_body.result.name}")
+      end
+      if req_body.params.size != body.params.size
+        return error(
+          "#{name}: its precondition #{req} has #{req_body.params.size} parameters, not #{body.params.size}",
+        )
+      end
+
+      same = try same_parameters(body, req_body)
+      return error("#{name}: its precondition #{req} has different parameter types") if !same
+      return error("#{name}: the name #{witness} of its law witness is a function") if functions.key?(witness)
+    end
+
     binders = try parameters(body)
     args = body.params.map { |p| ident(p.name) }
     call = (["#{job.namespace}.#{ident(name)}"] + args).join(" ")
-    opened = (
-      "/-- The law `#{name}`: its `Bool` is true whatever the input. A runtime\nerror is not success. -/\n" +
-      "def #{prop} : Prop :=\n"
-    )
+    if has_req
+      req_call = (["#{job.namespace}.#{ident(req)}"] + args).join(" ")
+      antecedent = "#{req_call} = .ok true"
+      consequent = "#{call} = .ok true"
+      opened = (
+        "/-- The law `#{name}` under the precondition `#{req}`: if `#{req}` is\n" +
+        "`.ok true` for an input, `#{name}` is `.ok true` too. A runtime error\n" +
+        "in either is not success. -/\n" +
+        "def #{prop} : Prop :=\n"
+      )
 
-    quantified = choose(binders.empty?, opened + "  #{call}", opened + "  ∀#{binders}, #{call}")
-    texts = texts.push(quantified + " = .ok true")
+      quantified = choose(
+        binders.empty?,
+        opened + "  #{antecedent} → #{consequent}",
+        opened + "  ∀#{binders}, #{antecedent} → #{consequent}",
+      )
+
+      witness_opened = (
+        "/-- The witness that the precondition `#{req}` of the law `#{name}` is\n" +
+        "`.ok true` for some input, so the law is not vacuous. -/\n" +
+        "def #{witness} : Prop :=\n"
+      )
+
+      witness_body = choose(
+        binders.empty?,
+        witness_opened + "  #{antecedent}",
+        witness_opened + "  ∃#{binders}, #{antecedent}",
+      )
+
+      texts = texts.push(quantified + "\n\n" + witness_body)
+    else
+      opened = (
+        "/-- The law `#{name}`: its `Bool` is true whatever the input. A runtime\nerror is not success. -/\n" +
+        "def #{prop} : Prop :=\n"
+      )
+
+      quantified = choose(binders.empty?, opened + "  #{call}", opened + "  ∀#{binders}, #{call}")
+      texts = texts.push(quantified + " = .ok true")
+    end
   end
   return ok("") if texts.empty?
 
@@ -322,6 +392,19 @@ def simple?(line: String) -> Bool
     text.start_with?("if ") or
     text.start_with?("|")
   )
+end
+
+# Whether `a` and `b` take the same parameter types, in order: the names need
+# not agree, because a call passes the arguments by position.
+def same_parameters(a: Analysis.Body, b: Analysis.Body) -> Result[Bool]
+  return ok(false) if a.params.size != b.params.size
+
+  for i in 0...a.params.size
+    ta = try lean_type(a.params[i].type, a.name)
+    tb = try lean_type(b.params[i].type, b.name)
+    return ok(false) if ta != tb
+  end
+  ok(true)
 end
 
 # The parameters, with the names of a run of one type together: ` (offset n : AInt)`.

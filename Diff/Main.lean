@@ -272,6 +272,12 @@ def loopCases (a b : Int) : List Case :=
    -- The law of `samples/loops.agc`: one `Int`, the pair's first.
    { fn := "sum_empty_range", args := [toString a],
      expected := showBoolM (Samples.Loops.sum_empty_range x) },
+   -- The law with a precondition and its precondition: one `Int`, the pair's
+   -- first. At `a = 0` the law halts with a division by zero.
+   { fn := "small_divisor", args := [toString a],
+     expected := showBoolM (Samples.Loops.small_divisor x) },
+   { fn := "ten_div_mul", args := [toString a],
+     expected := showBoolM (Samples.Loops.ten_div_mul x) },
    { fn := "count_even", args := [toString a, toString b],
      expected := showM (Samples.Loops.count_even x y) },
    { fn := "first_above", args := [toString a, toString b],
@@ -745,6 +751,14 @@ def fixedCases : List Case := Id.run do
   out := out ++ edges.map fun a =>
     { fn := "sum_empty_range", args := [toString a],
       expected := showBoolM (Samples.Loops.sum_empty_range (AInt.ofInt a)) }
+  -- The precondition and the law under it at the ends of `Int` and around
+  -- them: the precondition is false at the extremes, and the law halts at 0.
+  out := out ++ edges.map fun a =>
+    { fn := "small_divisor", args := [toString a],
+      expected := showBoolM (Samples.Loops.small_divisor (AInt.ofInt a)) }
+  out := out ++ edges.map fun a =>
+    { fn := "ten_div_mul", args := [toString a],
+      expected := showBoolM (Samples.Loops.ten_div_mul (AInt.ofInt a)) }
   -- A sum that overflows on its last value, up and down.
   out := out ++ [(intMax - 2, intMax), (intMin, intMin + 3)].map fun (a, b) =>
     { fn := "sum_range", args := [toString a, toString b],

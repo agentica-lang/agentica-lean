@@ -144,3 +144,14 @@ end
 ## translator writes its proposition; it is true for every `a`, and
 ## `Agentica/Samples/Loops/Proofs/SumEmptyRange.lean` proves it.
 def sum_empty_range(a: Int) -> Bool = sum_range(a, a) == 0
+
+## Whether `n` is one of the small divisors of 10: the precondition of `ten_div_mul`.
+def small_divisor(n: Int) -> Bool = n == 1 or n == 2 or n == 5 or n == 10
+
+## A law with a precondition: for a small divisor of 10, dividing 10 by `n` and
+## multiplying back gives 10. The job in `translator/main.agc` lists
+## `small_divisor` as its precondition, so the translator writes the implication
+## from it and a witness that it can hold; both are proved in
+## `Agentica/Samples/Loops/Proofs/TenDivMul.lean`. Unconditionally the property
+## is false, and at `n == 0` it halts.
+def ten_div_mul(n: Int) -> Bool = (10 / n) * n == 10
