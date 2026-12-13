@@ -229,6 +229,15 @@ def ten_div_mul_law_witness : Prop :=
   `imports` and the call is written by its full name there. The proof is
   `Agentica/Ml/Tensor/ShapeRules/Proofs/TiledKeyHeadRange.lean`, by the
   prelude's range for a remainder.
+- **A hand model restated as a law.** `ml/shape_laws.agc` also states
+  `offset_in_range` over ml's `offset`, with the precondition `offset_valid`
+  (the index inside the box of the shape, lengths and volume fitting in an
+  `Int`): where it holds, the offset lies in `0...offset_volume(shape)`. This
+  is the contract `Agentica/Model/Offset.lean` already proves (`offset_lt`),
+  restated over the translated code, so the model stays as proof scaffolding
+  and the law is the statement a reader meets. The proof is
+  `Agentica/Ml/Tensor/ShapeRules/Proofs/OffsetRange.lean`, reading the
+  precondition backwards to the bridge of `Proofs/Offset.lean`.
 - **The differential test.** `Diff/Main.lean` and `diff/run.agc` run a law,
   and its precondition when it has one, as ordinary `Bool` functions on both
   sides, at the edges of `Int` and at random values (`ten_div_mul` halts at

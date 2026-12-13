@@ -3,7 +3,8 @@
 ## functions lives in this file and calls it through the import. The Ml job in `translator/main.agc` reads this
 ## file and names the translation of the vendor file in its `imports`, so the call is written by its full name
 ## (`Agentica.Ml.Tensor.ShapeRules.tiled_key_head`) and the function is not written again. The handwritten
-## proof of the law is in `Agentica/Ml/Tensor/ShapeRules/Proofs/TiledKeyHeadRange.lean`.
+## proofs of the laws are in `Agentica/Ml/Tensor/ShapeRules/Proofs/TiledKeyHeadRange.lean` and
+## `Agentica/Ml/Tensor/ShapeRules/Proofs/OffsetRange.lean`.
 
 import ShapeRules from "../vendor/ml/tensor/src/shape_rules"
 
@@ -16,4 +17,45 @@ def tiled_key_head_valid(v_index: Int, k_heads: Int) -> Bool = v_index >= 0 and 
 def tiled_key_head_in_range(v_index: Int, k_heads: Int) -> Bool
   head = ShapeRules.tiled_key_head(v_index, k_heads)
   head >= 0 and head < k_heads
+end
+
+## The number of elements of a tensor of `shape`: the product of its axes. It halts where a product overflows
+## an `Int`, which is how the precondition below says the volume fits.
+def offset_volume(shape: List[Int]) -> Int
+  volume = 1
+  for s in shape
+    volume = volume * s
+  end
+
+  volume
+end
+
+## The precondition of `offset_in_range`: `index` is inside the box of `shape` (one entry per axis, each entry
+## from 0 to its axis excluded), the two lengths together fit in an `Int` (the counting loops halt past
+## `Int.MAX`, and `offset` walks its shape by a range over its size), and the volume of `shape` fits in an
+## `Int` (the product halts where it overflows). Without the bounds the offset leaves `0...volume` or the
+## computation halts: shape `[2, 3]` with index `[2, 0]` has offset 6, which is not below the volume 6.
+def offset_valid(shape: List[Int], index: List[Int]) -> Bool
+  return false if shape.size != index.size
+  valid = true
+  volume = 1
+  axis = 0
+  for s in shape
+    item = index[axis]
+    valid = valid and item >= 0 and item < s
+    volume = volume * s
+    axis = axis + 1
+  end
+  for _ in index
+    axis = axis + 1
+  end
+  valid and volume >= 1
+end
+
+## A law with a precondition: where `offset_valid` holds, the row-major offset of `index` in `shape` lies in
+## `0...offset_volume(shape)`, the box of the shape (`Agentica/Model/Offset.lean`, `offset_lt`).
+def offset_in_range(shape: List[Int], index: List[Int]) -> Bool
+  found = ShapeRules.offset(shape, index)
+  volume = offset_volume(shape)
+  found >= 0 and found < volume
 end

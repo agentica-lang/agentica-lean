@@ -547,6 +547,20 @@ def cases : List Case := Id.run do
   for (s, ix) in ([([2, 3], [0]), ([2, 3], [0, 5]), ([3], []), ([big, big, big], [1, 0, 0]),
       ([2, 3], [-1, 0])] : List (List Int × List Int)) do
     out := out ++ [mk "offset" [showInts s, showInts ix] (showM (offset (ints s) (ints ix)))]
+  -- The law over `offset` and its precondition: indices on and outside the
+  -- box, and volumes past the overflow edge (2^62 * 2, intMax * 2).
+  let lawShapes : List (List Int) := [[], [1], [3], [2, 3], [1, 1], [0], [2, 0], [0, 3], [-1],
+    [2, -3], [intMax], [intMax, 2], [2, intMax], [4611686018427387904, 2], [intMin, -1]]
+  for s in lawShapes do
+    out := out ++ [mk "offset_volume" [showInts s]
+      (showM (Agentica.Ml.Tensor.ShapeRules.Laws.offset_volume (ints s)))]
+    for ix in [[], [0], [1], [0, 0], [1, 2], [2, 3], [-1, 0], [0, -1], [0, 0, 0], [intMax],
+        [intMax, intMax], [-1]] do
+      out := out ++
+        [mk "offset_valid" [showInts s, showInts ix]
+          (showBoolM (Agentica.Ml.Tensor.ShapeRules.Laws.offset_valid (ints s) (ints ix))),
+         mk "offset_in_range" [showInts s, showInts ix]
+           (showBoolM (Agentica.Ml.Tensor.ShapeRules.Laws.offset_in_range (ints s) (ints ix)))]
   let qs : List (List Int) := [[1, 8, 4, 16], [2, 6, 3, 5], [1, 4, 2, 8], [3, 12, 2, 7], [1, 2], [], [2, 6, 3],
     [1, 8, intMax, 2], [intMin, -1, 2, 3]]
   for q in qs do
@@ -643,6 +657,12 @@ def randomCases (seed : UInt64) (count : Nat) : List Case := Id.run do
     let pleRows := pleSizes.foldl (· + ·) 0 + cap - 2
     out := out ++
       [mk "offset" [showInts shape, showInts index] (showM (offset (ints shape) (ints index))),
+       mk "offset_volume" [showInts shape]
+         (showM (Agentica.Ml.Tensor.ShapeRules.Laws.offset_volume (ints shape))),
+       mk "offset_valid" [showInts shape, showInts index]
+         (showBoolM (Agentica.Ml.Tensor.ShapeRules.Laws.offset_valid (ints shape) (ints index))),
+       mk "offset_in_range" [showInts shape, showInts index]
+         (showBoolM (Agentica.Ml.Tensor.ShapeRules.Laws.offset_in_range (ints shape) (ints index))),
        mk "folded_index" [toString h, toString i, toString g, toString seq]
          (showListM (folded_index (int h) (int i) (int g) (int seq))),
        mk "gqa_group" [toString heads, toString kv] (showM (gqa_group (int heads) (int kv))),
