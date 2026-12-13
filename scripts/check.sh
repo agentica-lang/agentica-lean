@@ -19,14 +19,26 @@ while IFS= read -r file; do
   fi
 done < <(find Agentica -name '*.lean' | sort)
 
-# 2. debug.skipKernelTC leaves no trace on a constant, so Check/Axioms.lean
+# 2. The builtin registrations agree (scripts/builtins_check.py): the
+#    translator table, the prelude definitions, and the differential test's
+#    FUNCTIONS, call_ functions and cases. Its self-test plants mismatches
+#    in a temp copy and requires each one to fail.
+if ! python3 scripts/builtins_check.py; then
+  status=1
+fi
+if ! python3 scripts/builtins_check.py --self-test; then
+  echo "the builtin registration check passed a planted mismatch"
+  status=1
+fi
+
+# 3. debug.skipKernelTC leaves no trace on a constant, so Check/Axioms.lean
 #    cannot see it. (It catches unsafe, implemented_by and extern itself.)
 if grep -rn 'skipKernelTC' Agentica Agentica.lean; then
   echo "a file under Agentica/ turns off the kernel check (see AGENTS.md)"
   status=1
 fi
 
-# 3. Self-test: the axiom check rejects each bad declaration of the fixture.
+# 4. Self-test: the axiom check rejects each bad declaration of the fixture.
 #    The fixture goes in, the build must fail naming each one with its
 #    axiom or escape, and the tree is put back.
 fixture=Agentica/AxiomCheckFixture.lean
@@ -63,7 +75,7 @@ fi
 restore
 trap - EXIT
 
-# 4. Negate the law only in a temporary project. The translation must still
+# 5. Negate the law only in a temporary project. The translation must still
 #    build, and the hand proof must fail at its final `rfl`.
 project=$(mktemp -d)
 trap 'rm -rf -- "$project"' EXIT
@@ -89,7 +101,7 @@ else
   fi
 fi
 
-# 5. Negate each half of the law with a precondition in the same temporary
+# 6. Negate each half of the law with a precondition in the same temporary
 #    project, restoring the translation between them. Each translation must
 #    still build, and the hand proof must fail at the `rfl` of the negated
 #    half (the other half is unchanged, so it still passes on its own).
@@ -129,7 +141,7 @@ negate_half witness \
   '∃ (n : AInt), Agentica.Samples.Loops.small_divisor n = .ok true'
 cp Agentica/Samples/Loops.lean "$law"
 
-# 6. Negate each half of the law with a precondition over ml's ShapeRules in
+# 7. Negate each half of the law with a precondition over ml's ShapeRules in
 #    the same temporary project, restoring the translation between them.
 ml_law=$project/Agentica/Ml/Tensor/ShapeRules/Laws.lean
 negate_ml_half() {
