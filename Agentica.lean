@@ -1,6 +1,7 @@
 -- The imports of every module under Agentica/ go here, at the top of the file:
 -- an import below the module doc would not parse.
 import Agentica.Ml.Tensor.ShapeRules
+import Agentica.Ml.Tensor.ShapeRules.Laws
 import Agentica.Ml.Tensor.ShapeRules.Proofs.BatchMatmul
 import Agentica.Ml.Tensor.ShapeRules.Proofs.Broadcast
 import Agentica.Ml.Tensor.ShapeRules.Proofs.Gqa
@@ -10,6 +11,7 @@ import Agentica.Ml.Tensor.ShapeRules.Proofs.Slots
 import Agentica.Ml.Tensor.ShapeRules.Proofs.VHeads
 import Agentica.Ml.Tensor.ShapeRules.Proofs.Splits
 import Agentica.Ml.Tensor.ShapeRules.Proofs.TiledHeads
+import Agentica.Ml.Tensor.ShapeRules.Proofs.TiledKeyHeadRange
 import Agentica.Ml.Tensor.ShapeRules.Proofs.Ple
 import Agentica.Model.BatchMatmul
 import Agentica.Model.Broadcast

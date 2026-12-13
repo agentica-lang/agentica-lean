@@ -14,6 +14,7 @@ import Binary from "std/binary"
 import Loops from "../samples/loops"
 import Reference from "../vendor/ml/tensor/src/reference"
 import ShapeRules from "../vendor/ml/tensor/src/shape_rules"
+import ShapeLaws from "../ml/shape_laws"
 import Types from "../vendor/ml/tensor/src/types"
 
 # The argument kinds of each function of ml's ShapeRules: `l` a list of Ints, `i` an Int, `b` a Bool.
@@ -25,8 +26,9 @@ SHAPE_ARGS = {
   "slot_write_index": "ii", "slot_write_axes": "", "slot_prefill_start": "i", "slot_range": "li", "slots_valid": "li",
   "dot": "lllli", "v_head_order": "ii", "v_head_inverse": "ii", "attn_qkv_gate_splits": "liiiii",
   "ssm_qkv_splits": "liiii", "ssm_beta_alpha_splits": "lii", "hc_down_inject_splits": "liii", "splits_cover?": "li",
-  "tiled_key_head": "ii", "tiled_key_heads": "ii", "ple_table_offset": "ii", "ple_row_bytes": "iii",
-  "ple_row_offset": "iii", "ple_bad_head": "lli", "ple_row_id": "iii", "ple_row_ids_valid?": "li",
+  "tiled_key_head": "ii", "tiled_key_heads": "ii", "tiled_key_head_valid": "ii", "tiled_key_head_in_range": "ii",
+  "ple_table_offset": "ii", "ple_row_bytes": "iii", "ple_row_offset": "iii", "ple_bad_head": "lli",
+  "ple_row_id": "iii", "ple_row_ids_valid?": "li",
 }
 
 def call_add(a: Int, b: Int) -> String = "int #{a + b}"
@@ -496,6 +498,14 @@ def call_splits_cover(splits: List[Int], total: Int) -> String = "bool #{ShapeRu
 
 def call_tiled_key_head(v_index: Int, k_heads: Int) -> String = "int #{ShapeRules.tiled_key_head(v_index, k_heads)}"
 
+def call_tiled_key_head_valid(v_index: Int, k_heads: Int) -> String
+  "bool #{ShapeLaws.tiled_key_head_valid(v_index, k_heads)}"
+end
+
+def call_tiled_key_head_in_range(v_index: Int, k_heads: Int) -> String
+  "bool #{ShapeLaws.tiled_key_head_in_range(v_index, k_heads)}"
+end
+
 def call_tiled_key_heads(k: Int, v: Int) -> String = "list #{ints_text(ShapeRules.tiled_key_heads(k, v))}"
 
 def call_ple_table_offset(base: Int, start: Int) -> String = "int #{ShapeRules.ple_table_offset(base, start)}"
@@ -599,6 +609,8 @@ def run_shape_case(name: String, args: List[String]) -> String
     "splits_cover?" -> call_splits_cover(lists[0], ints[0])
     "tiled_key_head" -> call_tiled_key_head(ints[0], ints[1])
     "tiled_key_heads" -> call_tiled_key_heads(ints[0], ints[1])
+    "tiled_key_head_valid" -> call_tiled_key_head_valid(ints[0], ints[1])
+    "tiled_key_head_in_range" -> call_tiled_key_head_in_range(ints[0], ints[1])
     "ple_table_offset" -> call_ple_table_offset(ints[0], ints[1])
     "ple_row_bytes" -> call_ple_row_bytes(ints[0], ints[1], ints[2])
     "ple_row_offset" -> call_ple_row_offset(ints[0], ints[1], ints[2])

@@ -42,6 +42,15 @@ JOBS = [
     path: "Agentica/Ml/Tensor/ShapeRules.lean",
     namespace: "Agentica.Ml.Tensor.ShapeRules",
   ),
+  Lean.Job(
+    source: "ml/shape_laws.agc",
+    roots: ["tiled_key_head_valid", "tiled_key_head_in_range"],
+    laws: ["tiled_key_head_in_range"],
+    requires: {"tiled_key_head_in_range": "tiled_key_head_valid"},
+    imports: {"vendor/ml/tensor/src/shape_rules.agc": "Agentica.Ml.Tensor.ShapeRules"},
+    path: "Agentica/Ml/Tensor/ShapeRules/Laws.lean",
+    namespace: "Agentica.Ml.Tensor.ShapeRules.Laws",
+  ),
 ]
 
 def main() -> Void

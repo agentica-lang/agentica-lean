@@ -20,7 +20,7 @@ It writes a Lean definition for each function that a job names, and for each fun
 - `List[Int]`: list literals, `xs[i]` (it halts outside the list), `size`, `push`, `+`, `set`, `reverse` and `include?`.
 - `Result`: `ok`, `error` with a message and a kind, `unwrap!`, and `try`.
 - A string interpolation of `String` and `Int`.
-- Local bindings, new values of locals and parameters, `if`, `return`, and calls of private functions of the same file.
+- Local bindings, new values of locals and parameters, `if`, `return`, calls of private functions of the same file, and calls of functions of another file where the job names that file's translation in `imports`.
 - `for` over a `List` or a literal range, with `next` and `break`.
 
 ## What it refuses
@@ -59,6 +59,7 @@ def ten_div_mul_law_witness : Prop :=
 
 - The translator refuses a law that is not a `Bool` function, is not one of the job's functions, is listed twice, or whose `NAME_law` name is already a function; and likewise a precondition that is not a `Bool` function of the job's functions over the law's parameters, is the law itself, or whose `NAME_law_witness` name is already a function.
 - The proofs are not generated: they are written by hand beside the generated file. `Agentica/Samples/Loops/Proofs/` proves the laws of `samples/loops.agc`, both halves of the preconditioned one included.
+- One law is over ml's `ShapeRules`: `tiled_key_head_in_range`, under the precondition `tiled_key_head_valid` (`v_index >= 0 and k_heads >= 1`), proved in `Agentica/Ml/Tensor/ShapeRules/Proofs/TiledKeyHeadRange.lean`. It lives in `ml/shape_laws.agc`, which calls the pinned vendor function; its job names the vendor translation in `imports`, so the call is written by its full name and the function is not translated again.
 - The differential test runs a law, and its precondition when it has one, as ordinary `Bool` functions on both sides.
 
 ## What is not modelled

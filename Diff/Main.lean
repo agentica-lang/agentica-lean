@@ -420,6 +420,11 @@ def pleCases : List Case := Id.run do
   for j in [-1, 0, 1, 5, 7, intMax, intMin] do
     for k in [-1, 0, 1, 2, 3, intMax] do
       out := out ++ [mk "tiled_key_head" [toString j, toString k] (showM (tiled_key_head (int j) (int k)))]
+      out := out ++
+        [mk "tiled_key_head_valid" [toString j, toString k]
+          (showBoolM (Agentica.Ml.Tensor.ShapeRules.Laws.tiled_key_head_valid (int j) (int k))),
+         mk "tiled_key_head_in_range" [toString j, toString k]
+           (showBoolM (Agentica.Ml.Tensor.ShapeRules.Laws.tiled_key_head_in_range (int j) (int k)))]
   for k in [-1, 0, 1, 2, 3, 4] do
     for v in [-1, 0, 1, 2, 4, 6, 8, 12] do
       out := out ++ [mk "tiled_key_heads" [toString k, toString v] (showListM (tiled_key_heads (int k) (int v)))]
@@ -675,6 +680,10 @@ def randomCases (seed : UInt64) (count : Nat) : List Case := Id.run do
          (showListM (hc_down_inject_splits (ints [k + vk, vk * m]) (int m) (int k) (int vk))),
        mk "splits_cover?" [showInts q, toString vv] (showBoolM (splits_cover? (ints q) (int vv))),
        mk "tiled_key_head" [toString h, toString vk] (showM (tiled_key_head (int h) (int vk))),
+       mk "tiled_key_head_valid" [toString h, toString vk]
+         (showBoolM (Agentica.Ml.Tensor.ShapeRules.Laws.tiled_key_head_valid (int h) (int vk))),
+       mk "tiled_key_head_in_range" [toString h, toString vk]
+         (showBoolM (Agentica.Ml.Tensor.ShapeRules.Laws.tiled_key_head_in_range (int h) (int vk))),
        mk "tiled_key_heads" [toString vk, toString vv] (showListM (tiled_key_heads (int vk) (int vv))),
        mk "ple_table_offset" [toString r, toString h] (showM (ple_table_offset (int r) (int h))),
        mk "ple_row_bytes" [toString (vv * n), toString n, toString r]

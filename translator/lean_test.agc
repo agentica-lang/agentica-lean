@@ -732,6 +732,62 @@ def test_refuses_a_law_witness_whose_name_is_taken() -> Result[Void]
   )
 end
 
+def test_writes_a_call_to_an_imported_function() -> Result[Void]
+  source = <<~AGC
+    import Dep from "translator_fixture_dep"
+
+    def law_double(n: Int) -> Bool = Dep.double_it(n) == n + n
+  AGC
+  dep = "def double_it(n: Int) -> Int = n + n\n"
+  text = try translate_imports(source, dep, ["law_double"], {"translator_fixture_dep.agc": "Agentica.Dep"})
+  try Test.assert(text.include?("import Agentica.Dep\n"), text)
+  try Test.assert(text.include?("Agentica.Dep.double_it n"), text)
+
+  Test.assert(!text.include?("def double_it"), text)
+end
+
+def test_refuses_an_imported_call_the_job_does_not_name() -> Result[Void]
+  source = <<~AGC
+    import Dep from "translator_fixture_dep"
+
+    def law_double(n: Int) -> Bool = Dep.double_it(n) == n + n
+  AGC
+  dep = "def double_it(n: Int) -> Int = n + n\n"
+  refused_imports(source, dep, ["law_double"], {}, "::double_it is a later step")
+end
+
+def test_refuses_named_arguments_to_an_imported_function() -> Result[Void]
+  source = <<~AGC
+    import Dep from "translator_fixture_dep"
+
+    def law_double(n: Int) -> Bool = Dep.double_it(n: n) == n + n
+  AGC
+  dep = "def double_it(n: Int) -> Int = n + n\n"
+  refused_imports(
+    source,
+    dep,
+    ["law_double"],
+    {"translator_fixture_dep.agc": "Agentica.Dep"},
+    "the named argument n is a later step",
+  )
+end
+
+def test_refuses_an_import_outside_agentica() -> Result[Void]
+  source = <<~AGC
+    import Dep from "translator_fixture_dep"
+
+    def law_double(n: Int) -> Bool = Dep.double_it(n) == n + n
+  AGC
+  dep = "def double_it(n: Int) -> Int = n + n\n"
+  refused_imports(
+    source,
+    dep,
+    ["law_double"],
+    {"translator_fixture_dep.agc": "Elsewhere.Dep"},
+    "translator_fixture_dep.agc: its import namespace Elsewhere.Dep is not inside Agentica",
+  )
+end
+
 private
 
 def translate(source: String, roots: List[String]) -> Result[String] = translate_laws(source, roots, [])
@@ -792,6 +848,32 @@ def refused_requires(
   part: String,
 ) -> Result[Void]
   case translate_requires(source, roots, laws, requires)
+    ok(text) -> error("translated:\n#{text}")
+    error(e) -> Test.assert(e.message.include?(part), e.message)
+  end
+end
+
+def translate_imports(source: String, dep: String, roots: List[String], imports: Map[String, String]) -> Result[String]
+  path = "translator_fixture.agc"
+  session = Analysis.workspace()
+    |> Analysis.open()
+    |> Analysis.update(path, source)
+    |> Analysis.update("translator_fixture_dep.agc", dep)
+
+  found = try Analysis.bodies(session, path)
+  job = Lean.Job(source: path, roots: roots, path: "Out.lean", namespace: "Agentica.Out", imports: imports)
+
+  Lean.translate(job, found)
+end
+
+def refused_imports(
+  source: String,
+  dep: String,
+  roots: List[String],
+  imports: Map[String, String],
+  part: String,
+) -> Result[Void]
+  case translate_imports(source, dep, roots, imports)
     ok(text) -> error("translated:\n#{text}")
     error(e) -> Test.assert(e.message.include?(part), e.message)
   end
