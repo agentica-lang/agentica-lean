@@ -5,11 +5,15 @@ import Analysis from "std/analysis"
 
 ## What to translate: the functions `roots` of the file `source` and every function of that file they call, into the
 ## module `namespace` (one Lean file), which is inside `Agentica` so that the prelude types keep their short names.
+## Each function of `laws` is also a law: the file ends with the property `NAME_law`, that the function is `.ok true`
+## for every input (`docs/translator.md`). A law must be a `roots` function returning `Bool`, and no function of the
+## file may already be called `NAME_law`.
 struct Job
   source: String
   roots: List[String]
   path: String
   namespace: String
+  laws: List[String] = []
 end
 
 ## Translates `job` from `found`, the answer of `Analysis.bodies` for `job.source`: the text of the Lean file.
@@ -18,6 +22,7 @@ def translate(job: Job, found: Analysis.Bodies) -> Result[String]
 
   functions = found.functions.reduce({}) do |m: Map[String, Analysis.Body], f| m.put(f.linked, f) end
   order = try ordered(functions, job.roots)
+  laws = try law_texts(job, functions, order)
   modules: Set[String] = Set.new(["Agentica.Prelude.Result", "Agentica.Prelude.RuntimeError"])
   defs: List[String] = []
   for name in order
@@ -34,8 +39,43 @@ def translate(job: Job, found: Analysis.Bodies) -> Result[String]
     doc(job) +
     "namespace #{job.namespace}\n\n" +
     defs.join("\n\n") +
+    laws +
     "\n\nend #{job.namespace}\n",
   )
+end
+
+## The laws of a job, each a `def NAME_law : Prop` after the functions: every parameter quantified, and the result
+## `.ok true`. It is the only shape the translator writes for a law, and it is opt-in by `laws`.
+def law_texts(job: Job, functions: Map[String, Analysis.Body], order: List[String]) -> Result[String]
+  seen: List[String] = []
+  texts: List[String] = []
+  for name in job.laws
+    return error("#{name}: listed twice in laws") if seen.include?(name)
+
+    seen = seen.push(name)
+    return error("#{name}: no such function with a body") if !functions.key?(name)
+
+    body = functions[name]
+    return error("#{name}: a law is a function of the job's roots") if !order.include?(name)
+    return error("#{name}: a law returns Bool, not #{body.result.name}") if body.result.name != "Bool"
+
+    prop = "#{name}_law"
+    return error("#{name}: the name #{prop} of its law is a function") if functions.key?(prop)
+
+    binders = try parameters(body)
+    args = body.params.map { |p| ident(p.name) }
+    call = (["#{job.namespace}.#{ident(name)}"] + args).join(" ")
+    opened = (
+      "/-- The law `#{name}`: its `Bool` is true whatever the input. A runtime\nerror is not success. -/\n" +
+      "def #{prop} : Prop :=\n"
+    )
+
+    quantified = choose(binders.empty?, opened + "  #{call}", opened + "  ∀#{binders}, #{call}")
+    texts = texts.push(quantified + " = .ok true")
+  end
+  return ok("") if texts.empty?
+
+  ok("\n\n" + texts.join("\n\n"))
 end
 
 private

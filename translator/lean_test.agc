@@ -437,16 +437,125 @@ def test_refuses_a_loop() -> Result[Void]
   refused(source, ["count"], "is a later step")
 end
 
+def test_writes_a_law_as_a_prop() -> Result[Void]
+  source = <<~AGC
+    def even(n: Int) -> Bool = n.bit_and(1) == 0
+
+    def even_zero(n: Int) -> Bool = !even(n)
+  AGC
+  text = try translate_laws(source, ["even_zero"], ["even_zero"])
+  try Test.assert(
+    text.include?(
+      <<~LEAN,
+    /-- The law `even_zero`: its `Bool` is true whatever the input. A runtime
+    error is not success. -/
+    def even_zero_law : Prop :=
+      ∀ (n : AInt), Agentica.Out.even_zero n = .ok true
+  LEAN
+    ),
+    text,
+  )
+
+  try Test.assert(
+    text.include?("def even_zero_law : Prop :=\n  ∀ (n : AInt), Agentica.Out.even_zero n = .ok true\n"),
+    text,
+  )
+
+  Test.assert(text.end_with?("\n\nend Agentica.Out\n"), text)
+end
+
+def test_writes_a_law_over_every_parameter() -> Result[Void]
+  source = <<~AGC
+    def below(a: Int, b: Int) -> Bool = a < b
+
+    def below_self(a: Int, b: Int) -> Bool = !(below(a, a)) and !(below(b, b))
+  AGC
+  text = try translate_laws(source, ["below_self"], ["below_self"])
+  Test.assert(text.include?("\n  ∀ (a b : AInt), Agentica.Out.below_self a b = .ok true\n"), text)
+end
+
+def test_writes_a_law_only_for_the_laws() -> Result[Void]
+  source = "def even(n: Int) -> Bool = n.bit_and(1) == 0\n"
+  text = try translate_laws(source, ["even"], [])
+  Test.assert(!text.include?("_law : Prop"), text)
+end
+
+def test_refuses_a_law_that_does_not_return_Bool() -> Result[Void]
+  source = <<~AGC
+    def half(n: Int) -> Result[Int] = ok(n)
+
+    def at_most(n: Int) -> Int = n
+  AGC
+  refused_law(source, ["at_most", "half"], ["at_most"], "at_most: a law returns Bool")
+end
+
+def test_refuses_a_law_that_is_not_a_function() -> Result[Void]
+  source = "def even(n: Int) -> Bool = n.bit_and(1) == 0\n"
+  refused_law(source, ["even"], ["even", "even_missing"], "even_missing: no such function with a body")
+end
+
+def test_refuses_a_law_listed_twice() -> Result[Void]
+  source = "def even(n: Int) -> Bool = n.bit_and(1) == 0\n"
+  refused_law(source, ["even"], ["even", "even"], "even: listed twice in laws")
+end
+
+def test_refuses_a_law_whose_prop_name_is_taken() -> Result[Void]
+  source = <<~AGC
+    def even(n: Int) -> Bool = n.bit_and(1) == 0
+
+    def even_law(n: Int) -> Bool = even(n)
+  AGC
+  refused_law(source, ["even", "even_law"], ["even"], "even: the name even_law of its law is a function")
+end
+
+def test_refuses_a_law_that_is_not_a_root() -> Result[Void]
+  source = <<~AGC
+    def even(n: Int) -> Bool = n.bit_and(1) == 0
+
+    def even_zero(n: Int) -> Bool = even(n)
+  AGC
+  refused_law(source, ["even"], ["even_zero"], "even_zero: a law is a function of the job's roots")
+end
+
+def test_writes_a_law_with_no_parameters() -> Result[Void]
+  source = <<~AGC
+    def zero() -> Bool = 0 == 0
+
+    def is_zero() -> Bool = zero()
+  AGC
+  text = try translate_laws(source, ["is_zero"], ["is_zero"])
+  Test.assert(text.include?("def is_zero_law : Prop :=\n  Agentica.Out.is_zero = .ok true\n"), text)
+end
+
+def test_writes_a_law_over_a_list_parameter() -> Result[Void]
+  source = <<~AGC
+    def empty?(xs: List[Int]) -> Bool = xs.size == 0
+
+    def none_in(xs: List[Int], v: Int) -> Bool = !xs.include?(v) or empty?(xs)
+  AGC
+  text = try translate_laws(source, ["none_in"], ["none_in"])
+  Test.assert(text.include?("∀ (xs : List AInt) (v : AInt), Agentica.Out.none_in xs v = .ok true\n"), text)
+end
+
+def test_escapes_a_law_parameter_that_is_a_keyword() -> Result[Void]
+  source = "def self(at: Int) -> Bool = at == at\n"
+  text = try translate_laws(source, ["self"], ["self"])
+  Test.assert(text.include?("∀ («at» : AInt), Agentica.Out.self «at» = .ok true\n"), text)
+end
+
 private
 
-def translate(source: String, roots: List[String]) -> Result[String]
+def translate(source: String, roots: List[String]) -> Result[String] = translate_laws(source, roots, [])
+
+def translate_laws(source: String, roots: List[String], laws: List[String]) -> Result[String]
   path = "translator_fixture.agc"
   session = Analysis.workspace()
     |> Analysis.open()
     |> Analysis.update(path, source)
 
   found = try Analysis.bodies(session, path)
-  Lean.translate(Lean.Job(source: path, roots: roots, path: "Out.lean", namespace: "Agentica.Out"), found)
+  job = Lean.Job(source: path, roots: roots, path: "Out.lean", namespace: "Agentica.Out", laws: laws)
+  Lean.translate(job, found)
 end
 
 def body(text: String) -> String
@@ -457,6 +566,13 @@ end
 
 def refused(source: String, roots: List[String], part: String) -> Result[Void]
   case translate(source, roots)
+    ok(text) -> error("translated:\n#{text}")
+    error(e) -> Test.assert(e.message.include?(part), e.message)
+  end
+end
+
+def refused_law(source: String, roots: List[String], laws: List[String], part: String) -> Result[Void]
+  case translate_laws(source, roots, laws)
     ok(text) -> error("translated:\n#{text}")
     error(e) -> Test.assert(e.message.include?(part), e.message)
   end

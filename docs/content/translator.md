@@ -36,6 +36,21 @@ It writes a Lean definition for each function that a job names, and for each fun
 - A call is written by its full name, such as `Agentica.AInt.add`, so a Lean name cannot take its place.
 - Each step that can halt is a `←` in `do` notation, in the order that the VM runs them.
 
+## Laws
+
+A function that returns `Bool` can be a law: it says that a property holds for every input. A job lists the laws it wants, and the translator writes one more declaration for each, `NAME_law`:
+
+```lean
+def sum_empty_range_law : Prop :=
+  ∀ (a : AInt), Agentica.Samples.Loops.sum_empty_range a = .ok true
+```
+
+- Every parameter is quantified, and the run must end with `.ok true`. A runtime error is not success, and neither is `.ok false`.
+- Only a law that the job lists gets a proposition. The others keep their `M` type.
+- The translator refuses a law that is not a `Bool` function, is not one of the job's functions, is listed twice, or whose `NAME_law` name is already a function.
+- The proof is not generated: it is written by hand beside the generated file. `Agentica/Samples/Loops/Proofs/` proves the law of `samples/loops.agc`.
+- The differential test runs a law as an ordinary `Bool` function on both sides.
+
 ## What is not modelled
 
 - The stack depth (`RUNTIME-STACK-OVERFLOW`), the step limit (`RUNTIME-STEP-LIMIT`) and memory.

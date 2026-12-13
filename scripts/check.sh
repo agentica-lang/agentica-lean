@@ -62,8 +62,39 @@ else
 fi
 restore
 trap - EXIT
-# Rebuild the clean tree, so .lake does not keep the fixture's modules.
-lake build --wfail
+
+# 4. Self-test: the hand proof of the law `sum_empty_range` depends on the
+#    statement the translator wrote. The generated file goes in with its law
+#    negated and the proof must fail; a proof that still builds would not
+#    catch a law that changed. The tree is put back below.
+law=Agentica/Samples/Loops.lean
+statement='sum_empty_range a = .ok true'
+backup=$(mktemp)
+cp "$law" "$backup"
+restore_law() {
+  cp "$backup" "$law"
+  rm -f "$backup"
+}
+trap restore_law EXIT
+if ! grep -qF "$statement" "$law"; then
+  echo "the law $statement is not in $law"
+  status=1
+else
+  sed -i "s/$statement/sum_empty_range a = .ok false/" "$law"
+  if lake build Agentica.Samples.Loops.Proofs.SumEmptyRange >/dev/null 2>&1; then
+    echo "the proof of sum_empty_range_law passed a negated law"
+    status=1
+  fi
+fi
+restore_law
+trap - EXIT
+
+# Rebuild the clean tree, so .lake does not keep the fixture's modules or the
+# negated law.
+if ! lake build --wfail >/dev/null; then
+  echo "the clean tree does not build after the self-tests"
+  status=1
+fi
 
 if [ "$status" -eq 0 ]; then echo "check.sh: ok"; fi
 exit "$status"

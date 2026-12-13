@@ -158,6 +158,41 @@ all of it.
   limit (`RUNTIME-STEP-LIMIT`, `--max-steps`) and memory. A theorem may give
   a value where the VM runs out of them.
 
+## Laws
+
+A **law** is a function `NAME` that returns `Bool`: it says that a property
+holds of every input. A job may list it in `laws`, and then the translator
+writes one more declaration after the functions, `NAME_law`:
+
+```lean
+def sum_empty_range_law : Prop :=
+  ∀ (a : AInt), Agentica.Samples.Loops.sum_empty_range a = .ok true
+```
+
+- **Opt-in.** Only a name in a job's `laws` gets a proposition; every other
+  function keeps its `M` type. `samples/loops.agc` lists one law today.
+- **The shape.** Every parameter is quantified, in the order of the source
+  (`∀ (a b : AInt)`), and the body is `= .ok true`. A translated function
+  returns `M Bool`, so `.ok b` is a run that ended with `b`; a `halt` (a
+  runtime error) is not `.ok true`, and `.ok false` is not either. So the law
+  says the property holds and the run finishes.
+- **No hardcoded example.** The translator reads the parameters and their
+  types from `Analysis.bodies`, so the proposition follows the function: its
+  arity, its types and its name. Nothing in the translator names a parameter
+  or a value.
+- **Refused, with the reason.** A law that is not one of the job's roots, is
+  not a `Bool` function, is not a function of the file, is listed twice, or
+  whose `NAME_law` name is already a function of the file. `translator/lean_test.agc`
+  has a test for each.
+- **The proof.** The proposition is generated, so the proof is not: it is
+  written by hand in its own module beside the generated file
+  (`Agentica/Samples/Loops/Proofs/SumEmptyRange.lean`). A regenerated
+  translation never carries a proof with it, and a law that stops holding
+  breaks that module.
+- **The differential test.** `Diff/Main.lean` and `diff/run.agc` run a law as
+  an ordinary `Bool` function on both sides, at the edges of `Int` and at
+  random values. A law the translator wrote but the VM refuses shows there.
+
 ## Layout and the `--check` mode
 
 - `translator/`: the Agentica program. `main.agc` lists the jobs (a `std/`
@@ -173,6 +208,9 @@ all of it.
 - `Agentica/Std/Binary/Proofs/`: the theorems about the generated code,
   written by hand, one file per group of readers, then `Write.lean` (the
   writers), `RoundTrip.lean` (each writer read back) and `Frame.lean`.
+- `Agentica/Samples/Loops.lean`: generated from `samples/loops.agc`, with the
+  loops and the law `sum_empty_range`. `Agentica/Samples/Loops/Proofs/`
+  proves the law by hand.
 - `Agentica/Ml/Tensor/ShapeRules.lean`: generated from ml's
   `tensor/src/shape_rules.agc`, read from `vendor/ml`. `scripts/ml.sh` puts
   the commit of `ml-commit` there, so that file pins the source as the
