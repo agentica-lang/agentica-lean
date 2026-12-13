@@ -63,34 +63,33 @@ fi
 restore
 trap - EXIT
 
-# 4. Self-test: the hand proof of the law `sum_empty_range` depends on the
-#    statement the translator wrote. The generated file goes in with its law
-#    negated and the proof must fail; a proof that still builds would not
-#    catch a law that changed. The tree is put back below.
-law=Agentica/Samples/Loops.lean
+# 4. Negate the law only in a temporary project. The translation must still
+#    build, and the hand proof must fail at its final `rfl`.
+project=$(mktemp -d)
+trap 'rm -rf -- "$project"' EXIT
+cp -R lean-toolchain lakefile.toml Agentica.lean Agentica "$project/"
+law=$project/Agentica/Samples/Loops.lean
 statement='sum_empty_range a = .ok true'
-backup=$(mktemp)
-cp "$law" "$backup"
-restore_law() {
-  cp "$backup" "$law"
-  rm -f "$backup"
-}
-trap restore_law EXIT
 if ! grep -qF "$statement" "$law"; then
   echo "the law $statement is not in $law"
   status=1
 else
-  sed -i "s/$statement/sum_empty_range a = .ok false/" "$law"
-  if lake build Agentica.Samples.Loops.Proofs.SumEmptyRange >/dev/null 2>&1; then
+  sed -i 's/sum_empty_range a = \.ok true/sum_empty_range a = .ok false/' "$law"
+  if ! output=$(cd "$project" && lake build Agentica.Samples.Loops 2>&1); then
+    echo "the translation with the negated law did not build"
+    echo "$output"
+    status=1
+  elif output=$(cd "$project" && lake build Agentica.Samples.Loops.Proofs.SumEmptyRange 2>&1); then
     echo "the proof of sum_empty_range_law passed a negated law"
+    status=1
+  elif ! grep -Eq '^error: Agentica/Samples/Loops/Proofs/SumEmptyRange\.lean:[0-9]+:[0-9]+: Tactic `rfl` failed:' <<<"$output"; then
+    echo "expected the negated law to fail in the hand proof"
+    echo "$output"
     status=1
   fi
 fi
-restore_law
-trap - EXIT
 
-# Rebuild the clean tree, so .lake does not keep the fixture's modules or the
-# negated law.
+# Rebuild the clean tree so .lake does not keep the axiom fixture's modules.
 if ! lake build --wfail >/dev/null; then
   echo "the clean tree does not build after the self-tests"
   status=1
