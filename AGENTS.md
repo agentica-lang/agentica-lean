@@ -105,6 +105,16 @@ scripts/difftest.py  runs both and compares
   `diff/run.agc`, and cases in `Diff/Main.lean`. A translated ml function
   also needs its argument kinds in `SHAPE_ARGS` of `diff/run.agc` (and an
   entry in `FEW_INPUTS` when it has fewer than 40 possible inputs).
+  `scripts/builtins_check.py`, run by `scripts/check.sh` with its
+  `--self-test`, fails when the three registrations drift: each `Builtin` of
+  `translator/lean.agc` must name a definition in `Agentica/Prelude/` in the
+  claimed module (imported by `Agentica.lean`), its `halts` must match an
+  `M` return, and the name derived from the Lean name must be in `FUNCTIONS`,
+  have a `call_` function, and have cases in `Diff/Main.lean` that reference
+  it; the Lean arity must match the `call_` arity, as the table records
+  none. It parses the sources and keeps no list of builtins.
+  `Range.exclusive`/`inclusive` and the sized `*.ofInt` are emitted outside
+  the table and are not covered.
 - The site: `hugo --source docs --panicOnWarning` (after the theme submodule
   and the highlighter's `npm ci`, see `pages.yml`); a warning fails it.
 
