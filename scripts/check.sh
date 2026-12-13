@@ -129,6 +129,45 @@ negate_half witness \
   '∃ (n : AInt), Agentica.Samples.Loops.small_divisor n = .ok true'
 cp Agentica/Samples/Loops.lean "$law"
 
+# 6. Negate each half of the law with a precondition over ml's ShapeRules in
+#    the same temporary project, restoring the translation between them.
+ml_law=$project/Agentica/Ml/Tensor/ShapeRules/Laws.lean
+negate_ml_half() {
+  description=$1
+  pattern=$2
+  replacement=$3
+  statement=$4
+  cp Agentica/Ml/Tensor/ShapeRules/Laws.lean "$ml_law"
+  if ! grep -qF "$statement" "$ml_law"; then
+    echo "the $description $statement is not in $ml_law"
+    status=1
+    return
+  fi
+  sed -i "s/$pattern/$replacement/" "$ml_law"
+  if ! output=$(cd "$project" && lake build Agentica.Ml.Tensor.ShapeRules.Laws 2>&1); then
+    echo "the translation with the negated $description did not build"
+    echo "$output"
+    status=1
+  elif output=$(cd "$project" && lake build Agentica.Ml.Tensor.ShapeRules.Proofs.TiledKeyHeadRange 2>&1); then
+    echo "the proof of tiled_key_head_in_range passed a negated $description"
+    status=1
+  elif ! grep -Eq '^error: Agentica/Ml/Tensor/ShapeRules/Proofs/TiledKeyHeadRange\.lean:[0-9]+:[0-9]+: Tactic `rfl` failed:' <<<"$output"; then
+    echo "expected the negated $description to fail in the hand proof"
+    echo "$output"
+    status=1
+  fi
+}
+
+negate_ml_half implication \
+  'tiled_key_head_in_range v_index k_heads = \.ok true' \
+  'tiled_key_head_in_range v_index k_heads = .ok false' \
+  'tiled_key_head_in_range v_index k_heads = .ok true'
+negate_ml_half witness \
+  '∃ (v_index k_heads : AInt), Agentica\.Ml\.Tensor\.ShapeRules\.Laws\.tiled_key_head_valid v_index k_heads = \.ok true' \
+  '∃ (v_index k_heads : AInt), Agentica.Ml.Tensor.ShapeRules.Laws.tiled_key_head_valid v_index k_heads = .ok false' \
+  '∃ (v_index k_heads : AInt), Agentica.Ml.Tensor.ShapeRules.Laws.tiled_key_head_valid v_index k_heads = .ok true'
+cp Agentica/Ml/Tensor/ShapeRules/Laws.lean "$ml_law"
+
 # Rebuild the clean tree so .lake does not keep the axiom fixture's modules.
 if ! lake build --wfail >/dev/null; then
   echo "the clean tree does not build after the self-tests"

@@ -47,8 +47,9 @@ The readers, the writers and their helpers (`window`, `load*`, `bytes*`,
   a statement and as an expression;
 - a string interpolation of `String` and `Int`;
 - local bindings and new values of locals and parameters, `if`, `return`,
-  `for` over a `List` or a literal range with `next` and `break`, and calls
-  of private functions of the same file.
+  `for` over a `List` or a literal range with `next` and `break`, calls
+  of private functions of the same file, and calls of functions of another
+  file where the job names that file's translation in `imports`.
 
 The float readers and writers need `Float.from_bits` and `Float.to_bits`:
 a later step.
@@ -220,6 +221,14 @@ def ten_div_mul_law_witness : Prop :=
   preconditioned one, by cases on the four values its precondition allows).
   A regenerated translation never carries a proof with it, and a law that
   stops holding breaks that module.
+- **A law over ml.** `ml/shape_laws.agc` states `tiled_key_head_in_range` over
+  ml's `tiled_key_head`, with the precondition `tiled_key_head_valid`
+  (`v_index >= 0 and k_heads >= 1`, the guards of the function): where it
+  holds, the head it returns lies in `0...k_heads`. The law cannot live in the
+  vendor file, which is pinned, so its job names that file's translation in
+  `imports` and the call is written by its full name there. The proof is
+  `Agentica/Ml/Tensor/ShapeRules/Proofs/TiledKeyHeadRange.lean`, by the
+  prelude's range for a remainder.
 - **The differential test.** `Diff/Main.lean` and `diff/run.agc` run a law,
   and its precondition when it has one, as ordinary `Bool` functions on both
   sides, at the edges of `Int` and at random values (`ten_div_mul` halts at
@@ -247,8 +256,14 @@ def ten_div_mul_law_witness : Prop :=
 - `Agentica/Ml/Tensor/ShapeRules.lean`: generated from ml's
   `tensor/src/shape_rules.agc`, read from `vendor/ml`. `scripts/ml.sh` puts
   the commit of `ml-commit` there, so that file pins the source as the
-  binary pins `std/`. The file has no imports; a job reads one file, so an ml
-  file that calls another file waits for calls across files.
+  binary pins `std/`. The file has no imports; a job reads one file. A job
+  may name another file's translation in its `imports` (the file it imports
+  to its Lean namespace, which is also its module): a call to a function of
+  that file is written by its full name there and the function is not written
+  again, and a named argument to such a call is refused, since the job's file
+  carries no parameter names for it. `ml/shape_laws.agc` uses this to state
+  its law over `tiled_key_head` without touching the pinned vendor file; its
+  translation is `Agentica/Ml/Tensor/ShapeRules/Laws.lean`.
 - `agentica translator/main.agc` writes the files; `--check` translates
   again in memory and exits 1 naming each stale file. CI runs it with the
   pinned release.

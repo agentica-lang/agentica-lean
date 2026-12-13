@@ -10,7 +10,10 @@ import Analysis from "std/analysis"
 ## file may already be called `NAME_law`. `requires` maps a law to a precondition: another `roots` function returning
 ## `Bool` over the same parameters. The law is then the implication from the precondition, and the file also ends
 ## with `NAME_law_witness`, that the precondition is `.ok true` for some input; no function of the file may already
-## be called that either.
+## be called that either. `imports` maps a file the source imports to the Lean namespace (also its module) of an
+## already translated module: a call to a function of that file is written by its full name there, and the
+## function is not written again. A named argument to such a call is refused, because the job's file does not
+## carry the callee's parameter names.
 struct Job
   source: String
   roots: List[String]
@@ -18,11 +21,24 @@ struct Job
   namespace: String
   laws: List[String] = []
   requires: Map[String, String] = {}
+  imports: Map[String, String] = {}
 end
 
 ## Translates `job` from `found`, the answer of `Analysis.bodies` for `job.source`: the text of the Lean file.
 def translate(job: Job, found: Analysis.Bodies) -> Result[String]
   return error("the namespace #{job.namespace} is not inside Agentica") if !job.namespace.start_with?("Agentica.")
+
+  for file in job.imports.keys
+    ns = job.imports[file]
+    return error("#{file}: its import namespace #{ns} is not inside Agentica") if !ns.start_with?("Agentica.")
+  end
+
+  prefixes: Map[String, String] = {}
+  for mod in found.modules
+    if mod.prefix != "" and job.imports.key?(mod.file)
+      prefixes = prefixes.put(mod.prefix, job.imports[mod.file])
+    end
+  end
 
   functions = found.functions.reduce({}) do |m: Map[String, Analysis.Body], f| m.put(f.linked, f) end
   order = try ordered(functions, job.roots)
@@ -31,7 +47,7 @@ def translate(job: Job, found: Analysis.Bodies) -> Result[String]
   defs: List[String] = []
   for name in order
     body = functions[name]
-    out = try function_text(functions, body, job.namespace)
+    out = try function_text(functions, body, job.namespace, prefixes)
     defs = defs.push(out.text)
     modules = modules.union(out.modules)
   end
@@ -272,6 +288,7 @@ struct Gen
   modules: Set[String]
   terminal: Bool
   namespace: String
+  imports: Map[String, String]
   mutable: Set[String]
 end
 
@@ -345,7 +362,12 @@ def calls(nodes: List[Analysis.Node], functions: Map[String, Analysis.Body]) -> 
   end
 end
 
-def function_text(functions: Map[String, Analysis.Body], body: Analysis.Body, namespace: String) -> Result[Function]
+def function_text(
+  functions: Map[String, Analysis.Body],
+  body: Analysis.Body,
+  namespace: String,
+  imports: Map[String, String],
+) -> Result[Function]
   return error("#{body.name}: not pure (#{reasons(body)})") if !body.pure
   return error("#{body.name}: generic functions are a later step") if !body.generics.empty?
 
@@ -360,6 +382,7 @@ def function_text(functions: Map[String, Analysis.Body], body: Analysis.Body, na
     modules: Set.new([]),
     terminal: false,
     namespace: namespace,
+    imports: imports,
     mutable: Set.new(rebound(body.body)),
   )
 
@@ -771,6 +794,17 @@ def parts(functions: Map[String, Analysis.Body], gen: Gen, node: Analysis.Node, 
         a = try arguments(functions, gen, node, functions[node.target].params.map { |p| p.name })
         text = (["#{gen.namespace}.#{ident(node.target)}"] + a.texts).join(" ")
         return ok(Parts(gen: a.gen, text: text, atom: a.texts.empty?, halts: true, hoisted: a.hoisted))
+      end
+      if node.target.include?("::")
+        cut = node.target.index_of("::").unwrap_or(0)
+        prefix = node.target.slice(0, cut + 2)
+        if gen.imports.key?(prefix)
+          a = try arguments(functions, gen, node, [])
+          g = a.gen.with(modules: a.gen.modules.add(gen.imports[prefix]))
+          name = node.target.slice(cut + 2, node.target.length - cut - 2)
+          text = ([gen.imports[prefix] + "." + ident(name)] + a.texts).join(" ")
+          return ok(Parts(gen: g, text: text, atom: a.texts.empty?, halts: true, hoisted: a.hoisted))
+        end
       end
       return error(refuse(node, "the builtin #{node.target}")) if !BUILTINS.key?(node.target)
       if node.target == "List.include?"
