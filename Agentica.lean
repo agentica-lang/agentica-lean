@@ -7,6 +7,7 @@ import Agentica.Ml.Tensor.ShapeRules.Proofs.Broadcast
 import Agentica.Ml.Tensor.ShapeRules.Proofs.Gqa
 import Agentica.Ml.Tensor.ShapeRules.Proofs.Matmul
 import Agentica.Ml.Tensor.ShapeRules.Proofs.Offset
+import Agentica.Ml.Tensor.ShapeRules.Proofs.OffsetRange
 import Agentica.Ml.Tensor.ShapeRules.Proofs.Slots
 import Agentica.Ml.Tensor.ShapeRules.Proofs.VHeads
 import Agentica.Ml.Tensor.ShapeRules.Proofs.Splits

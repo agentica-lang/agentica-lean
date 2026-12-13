@@ -20,15 +20,16 @@ import Types from "../vendor/ml/tensor/src/types"
 # The argument kinds of each function of ml's ShapeRules: `l` a list of Ints, `i` an Int, `b` a Bool.
 SHAPE_ARGS = {
   "gqa_group": "ii", "gqa_kv_head": "ii", "gqa_folded_query": "li", "gqa_scores_shape": "lii", "gqa_full_scores": "li",
-  "gqa_context_shape": "lii", "gqa_batch_dims": "", "folded_index": "iiii", "offset": "ll", "matmul_rhs_contract": "b",
-  "matmul_lhs_contract": "", "matmul_shape": "lli", "batch_matmul_batch": "i", "batch_matmul_contract": "i",
-  "broadcast_dims": "ii", "broadcast_mismatch": "ll", "free_slot": "li", "slot_width": "ii", "slot_of_row": "i",
-  "slot_write_index": "ii", "slot_write_axes": "", "slot_prefill_start": "i", "slot_range": "li", "slots_valid": "li",
-  "dot": "lllli", "v_head_order": "ii", "v_head_inverse": "ii", "attn_qkv_gate_splits": "liiiii",
-  "ssm_qkv_splits": "liiii", "ssm_beta_alpha_splits": "lii", "hc_down_inject_splits": "liii", "splits_cover?": "li",
-  "tiled_key_head": "ii", "tiled_key_heads": "ii", "tiled_key_head_valid": "ii", "tiled_key_head_in_range": "ii",
-  "ple_table_offset": "ii", "ple_row_bytes": "iii", "ple_row_offset": "iii", "ple_bad_head": "lli",
-  "ple_row_id": "iii", "ple_row_ids_valid?": "li",
+  "gqa_context_shape": "lii", "gqa_batch_dims": "", "folded_index": "iiii", "offset": "ll", "offset_volume": "l",
+  "offset_valid": "ll", "offset_in_range": "ll", "matmul_rhs_contract": "b", "matmul_lhs_contract": "",
+  "matmul_shape": "lli", "batch_matmul_batch": "i", "batch_matmul_contract": "i", "broadcast_dims": "ii",
+  "broadcast_mismatch": "ll", "free_slot": "li", "slot_width": "ii", "slot_of_row": "i", "slot_write_index": "ii",
+  "slot_write_axes": "", "slot_prefill_start": "i", "slot_range": "li", "slots_valid": "li", "dot": "lllli",
+  "v_head_order": "ii", "v_head_inverse": "ii", "attn_qkv_gate_splits": "liiiii", "ssm_qkv_splits": "liiii",
+  "ssm_beta_alpha_splits": "lii", "hc_down_inject_splits": "liii", "splits_cover?": "li", "tiled_key_head": "ii",
+  "tiled_key_heads": "ii", "tiled_key_head_valid": "ii", "tiled_key_head_in_range": "ii", "ple_table_offset": "ii",
+  "ple_row_bytes": "iii", "ple_row_offset": "iii", "ple_bad_head": "lli", "ple_row_id": "iii",
+  "ple_row_ids_valid?": "li",
 }
 
 def call_add(a: Int, b: Int) -> String = "int #{a + b}"
@@ -438,6 +439,14 @@ end
 
 def call_offset(shape: List[Int], index: List[Int]) -> String = "int #{ShapeRules.offset(shape, index)}"
 
+def call_offset_volume(shape: List[Int]) -> String = "int #{ShapeLaws.offset_volume(shape)}"
+
+def call_offset_valid(shape: List[Int], index: List[Int]) -> String = "bool #{ShapeLaws.offset_valid(shape, index)}"
+
+def call_offset_in_range(shape: List[Int], index: List[Int]) -> String
+  "bool #{ShapeLaws.offset_in_range(shape, index)}"
+end
+
 def call_matmul_rhs_contract(transposed: Bool) -> String = "int #{ShapeRules.matmul_rhs_contract(transposed)}"
 
 def call_matmul_lhs_contract() -> String = "int #{ShapeRules.matmul_lhs_contract()}"
@@ -586,6 +595,9 @@ def run_shape_case(name: String, args: List[String]) -> String
     "gqa_batch_dims" -> call_gqa_batch_dims()
     "folded_index" -> call_folded_index(ints[0], ints[1], ints[2], ints[3])
     "offset" -> call_offset(lists[0], lists[1])
+    "offset_volume" -> call_offset_volume(lists[0])
+    "offset_valid" -> call_offset_valid(lists[0], lists[1])
+    "offset_in_range" -> call_offset_in_range(lists[0], lists[1])
     "matmul_rhs_contract" -> call_matmul_rhs_contract(flags[0])
     "matmul_lhs_contract" -> call_matmul_lhs_contract()
     "matmul_shape" -> call_matmul_shape(lists[0], lists[1], ints[0])

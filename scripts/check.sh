@@ -141,7 +141,7 @@ negate_half witness \
   '∃ (n : AInt), Agentica.Samples.Loops.small_divisor n = .ok true'
 cp Agentica/Samples/Loops.lean "$law"
 
-# 7. Negate each half of the law with a precondition over ml's ShapeRules in
+# 7. Negate each half of each law with a precondition over ml's ShapeRules in
 #    the same temporary project, restoring the translation between them.
 ml_law=$project/Agentica/Ml/Tensor/ShapeRules/Laws.lean
 negate_ml_half() {
@@ -149,6 +149,10 @@ negate_ml_half() {
   pattern=$2
   replacement=$3
   statement=$4
+  proof_module=$5
+  law=$6
+  proof_path="$(echo "$proof_module" | tr . /).lean"
+  proof_path_re=$(echo "$proof_path" | sed 's/\./\\./g')
   cp Agentica/Ml/Tensor/ShapeRules/Laws.lean "$ml_law"
   if ! grep -qF "$statement" "$ml_law"; then
     echo "the $description $statement is not in $ml_law"
@@ -160,11 +164,11 @@ negate_ml_half() {
     echo "the translation with the negated $description did not build"
     echo "$output"
     status=1
-  elif output=$(cd "$project" && lake build Agentica.Ml.Tensor.ShapeRules.Proofs.TiledKeyHeadRange 2>&1); then
-    echo "the proof of tiled_key_head_in_range passed a negated $description"
+  elif output=$(cd "$project" && lake build "$proof_module" 2>&1); then
+    echo "the proof of $law passed a negated $description"
     status=1
-  elif ! grep -Eq '^error: Agentica/Ml/Tensor/ShapeRules/Proofs/TiledKeyHeadRange\.lean:[0-9]+:[0-9]+: Tactic `rfl` failed:' <<<"$output"; then
-    echo "expected the negated $description to fail in the hand proof"
+  elif ! grep -Eq "^error: $proof_path_re:[0-9]+:[0-9]+: Tactic \`rfl\` failed:" <<<"$output"; then
+    echo "expected the negated $description of $law to fail in the hand proof"
     echo "$output"
     status=1
   fi
@@ -173,11 +177,23 @@ negate_ml_half() {
 negate_ml_half implication \
   'tiled_key_head_in_range v_index k_heads = \.ok true' \
   'tiled_key_head_in_range v_index k_heads = .ok false' \
-  'tiled_key_head_in_range v_index k_heads = .ok true'
+  'tiled_key_head_in_range v_index k_heads = .ok true' \
+  Agentica.Ml.Tensor.ShapeRules.Proofs.TiledKeyHeadRange tiled_key_head_in_range
 negate_ml_half witness \
   '∃ (v_index k_heads : AInt), Agentica\.Ml\.Tensor\.ShapeRules\.Laws\.tiled_key_head_valid v_index k_heads = \.ok true' \
   '∃ (v_index k_heads : AInt), Agentica.Ml.Tensor.ShapeRules.Laws.tiled_key_head_valid v_index k_heads = .ok false' \
-  '∃ (v_index k_heads : AInt), Agentica.Ml.Tensor.ShapeRules.Laws.tiled_key_head_valid v_index k_heads = .ok true'
+  '∃ (v_index k_heads : AInt), Agentica.Ml.Tensor.ShapeRules.Laws.tiled_key_head_valid v_index k_heads = .ok true' \
+  Agentica.Ml.Tensor.ShapeRules.Proofs.TiledKeyHeadRange tiled_key_head_in_range
+negate_ml_half implication \
+  'offset_in_range shape index = \.ok true' \
+  'offset_in_range shape index = .ok false' \
+  'offset_in_range shape index = .ok true' \
+  Agentica.Ml.Tensor.ShapeRules.Proofs.OffsetRange offset_in_range
+negate_ml_half witness \
+  '∃ (shape index : List AInt), Agentica\.Ml\.Tensor\.ShapeRules\.Laws\.offset_valid shape index = \.ok true' \
+  '∃ (shape index : List AInt), Agentica.Ml.Tensor.ShapeRules.Laws.offset_valid shape index = .ok false' \
+  '∃ (shape index : List AInt), Agentica.Ml.Tensor.ShapeRules.Laws.offset_valid shape index = .ok true' \
+  Agentica.Ml.Tensor.ShapeRules.Proofs.OffsetRange offset_in_range
 cp Agentica/Ml/Tensor/ShapeRules/Laws.lean "$ml_law"
 
 # Rebuild the clean tree so .lake does not keep the axiom fixture's modules.
