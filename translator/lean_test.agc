@@ -514,7 +514,8 @@ def test_refuses_a_law_that_is_not_a_root() -> Result[Void]
 
     def even_zero(n: Int) -> Bool = even(n)
   AGC
-  refused_law(source, ["even"], ["even_zero"], "even_zero: a law is a function of the job's roots")
+  try refused_law(source, ["even"], ["even_zero"], "even_zero: a law is a function of the job's roots")
+  refused_law(source, ["even_zero"], ["even"], "even: a law is a function of the job's roots")
 end
 
 def test_writes_a_law_with_no_parameters() -> Result[Void]

@@ -22,7 +22,7 @@ def translate(job: Job, found: Analysis.Bodies) -> Result[String]
 
   functions = found.functions.reduce({}) do |m: Map[String, Analysis.Body], f| m.put(f.linked, f) end
   order = try ordered(functions, job.roots)
-  laws = try law_texts(job, functions, order)
+  laws = try law_texts(job, functions)
   modules: Set[String] = Set.new(["Agentica.Prelude.Result", "Agentica.Prelude.RuntimeError"])
   defs: List[String] = []
   for name in order
@@ -46,7 +46,7 @@ end
 
 ## The laws of a job, each a `def NAME_law : Prop` after the functions: every parameter quantified, and the result
 ## `.ok true`. It is the only shape the translator writes for a law, and it is opt-in by `laws`.
-def law_texts(job: Job, functions: Map[String, Analysis.Body], order: List[String]) -> Result[String]
+def law_texts(job: Job, functions: Map[String, Analysis.Body]) -> Result[String]
   seen: List[String] = []
   texts: List[String] = []
   for name in job.laws
@@ -56,7 +56,7 @@ def law_texts(job: Job, functions: Map[String, Analysis.Body], order: List[Strin
     return error("#{name}: no such function with a body") if !functions.key?(name)
 
     body = functions[name]
-    return error("#{name}: a law is a function of the job's roots") if !order.include?(name)
+    return error("#{name}: a law is a function of the job's roots") if !job.roots.include?(name)
     return error("#{name}: a law returns Bool, not #{body.result.name}") if body.result.name != "Bool"
 
     prop = "#{name}_law"
