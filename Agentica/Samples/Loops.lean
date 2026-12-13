@@ -135,4 +135,13 @@ def walk_from (start n : AInt) : M (Result AInt) := do
         «at» := t2
     return .ok «at»
 
+def sum_empty_range (a : AInt) : M Bool := do
+  let t1 ← Agentica.Samples.Loops.sum_range a a
+  return Agentica.AInt.eq t1 (Agentica.AInt.ofInt 0)
+
+/-- The law `sum_empty_range`: its `Bool` is true whatever the input. A runtime
+error is not success. -/
+def sum_empty_range_law : Prop :=
+  ∀ (a : AInt), Agentica.Samples.Loops.sum_empty_range a = .ok true
+
 end Agentica.Samples.Loops

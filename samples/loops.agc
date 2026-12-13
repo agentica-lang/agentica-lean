@@ -139,3 +139,8 @@ def walk_from(start: Int, n: Int) -> Result[Int]
 
   ok(at)
 end
+
+## A law: the sum of an empty range is 0. It returns a `Bool` and is pure, so the
+## translator writes its proposition; it is true for every `a`, and
+## `Agentica/Samples/Loops/Proofs/SumEmptyRange.lean` proves it.
+def sum_empty_range(a: Int) -> Bool = sum_range(a, a) == 0

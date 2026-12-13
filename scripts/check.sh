@@ -62,8 +62,38 @@ else
 fi
 restore
 trap - EXIT
-# Rebuild the clean tree, so .lake does not keep the fixture's modules.
-lake build --wfail
+
+# 4. Negate the law only in a temporary project. The translation must still
+#    build, and the hand proof must fail at its final `rfl`.
+project=$(mktemp -d)
+trap 'rm -rf -- "$project"' EXIT
+cp -R lean-toolchain lakefile.toml Agentica.lean Agentica "$project/"
+law=$project/Agentica/Samples/Loops.lean
+statement='sum_empty_range a = .ok true'
+if ! grep -qF "$statement" "$law"; then
+  echo "the law $statement is not in $law"
+  status=1
+else
+  sed -i 's/sum_empty_range a = \.ok true/sum_empty_range a = .ok false/' "$law"
+  if ! output=$(cd "$project" && lake build Agentica.Samples.Loops 2>&1); then
+    echo "the translation with the negated law did not build"
+    echo "$output"
+    status=1
+  elif output=$(cd "$project" && lake build Agentica.Samples.Loops.Proofs.SumEmptyRange 2>&1); then
+    echo "the proof of sum_empty_range_law passed a negated law"
+    status=1
+  elif ! grep -Eq '^error: Agentica/Samples/Loops/Proofs/SumEmptyRange\.lean:[0-9]+:[0-9]+: Tactic `rfl` failed:' <<<"$output"; then
+    echo "expected the negated law to fail in the hand proof"
+    echo "$output"
+    status=1
+  fi
+fi
+
+# Rebuild the clean tree so .lake does not keep the axiom fixture's modules.
+if ! lake build --wfail >/dev/null; then
+  echo "the clean tree does not build after the self-tests"
+  status=1
+fi
 
 if [ "$status" -eq 0 ]; then echo "check.sh: ok"; fi
 exit "$status"

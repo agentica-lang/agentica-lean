@@ -34,7 +34,7 @@ FUNCTIONS = {
     "wrap_int32", "uint8_to_i", "uint16_to_i", "uint32_to_i", "int8_to_i", "int16_to_i", "int32_to_i",
     "uint64_to_i", "uint64_bit_and", "uint64_shift_right", "list_size", "list_at", "list_append",
     "list_plus", "list_set", "list_reverse", "list_include", "sum_range", "count_even",
-    "first_above", "walk", "prefix_sums", "index_of", "unique_reversed", "bump",
+    "first_above", "walk", "prefix_sums", "index_of", "unique_reversed", "bump", "sum_empty_range",
     "count_inclusive", "grow", "twice", "pairs_to", "walk_from", "mul", "div", "mod",
     "gqa_group", "gqa_kv_head", "gqa_folded_query", "gqa_scores_shape", "gqa_full_scores",
     "gqa_context_shape", "gqa_batch_dims", "folded_index", "offset", "matmul_rhs_contract",
@@ -199,6 +199,17 @@ def self_test(agentica: str, text: str) -> int:
                 return "".join(out)
         raise AssertionError("no error argument case")
 
+    def planted_false_law() -> str:
+        # A law case, its expectation flipped: a law that is not true at that
+        # input must show as a difference, so the cases do check the law.
+        out = list(lines)
+        for k, line in enumerate(out):
+            id_, fn, args, expected = line.rstrip("\n").split("\t")
+            if fn == "sum_empty_range" and expected == "bool true":
+                out[k] = "\t".join([id_, fn, args, "bool false"]) + "\n"
+                return "".join(out)
+        raise AssertionError("no sum_empty_range case that holds")
+
     def planted_halt(function: str, expected: str) -> tuple[bool, str]:
         # A halt in `function` of a program other than diff/run.agc: the run
         # must be refused, naming that frame.
@@ -233,6 +244,7 @@ def self_test(agentica: str, text: str) -> int:
          "harness bad case"),
         ("a changed expected value", planted_changed_value(), None),
         ("a wrong error kind", planted_wrong_kind(), None),
+        ("a false law", planted_false_law(), None),
     ]
     bad = 0
     for name, planted_text, reason in planted:

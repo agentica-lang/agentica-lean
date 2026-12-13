@@ -21,8 +21,9 @@ JOBS = [
     source: "samples/loops.agc",
     roots: [
       "sum_range", "count_even", "first_above", "walk", "prefix_sums", "index_of", "unique_reversed", "bump",
-      "count_inclusive", "grow", "twice", "pairs_to", "walk_from",
+      "count_inclusive", "grow", "twice", "pairs_to", "walk_from", "sum_empty_range",
     ],
+    laws: ["sum_empty_range"],
     path: "Agentica/Samples/Loops.lean",
     namespace: "Agentica.Samples.Loops",
   ),

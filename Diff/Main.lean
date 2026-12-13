@@ -269,6 +269,9 @@ def loopCases (a b : Int) : List Case :=
   let y := AInt.ofInt b
   [{ fn := "sum_range", args := [toString a, toString b],
      expected := showM (Samples.Loops.sum_range x y) },
+   -- The law of `samples/loops.agc`: one `Int`, the pair's first.
+   { fn := "sum_empty_range", args := [toString a],
+     expected := showBoolM (Samples.Loops.sum_empty_range x) },
    { fn := "count_even", args := [toString a, toString b],
      expected := showM (Samples.Loops.count_even x y) },
    { fn := "first_above", args := [toString a, toString b],
@@ -737,6 +740,11 @@ def fixedCases : List Case := Id.run do
   for a in [-3, -1, 0, 1, 2, 5, 17] do
     for b in [-3, -1, 0, 1, 2, 5, 17, 40] do
       out := out ++ loopCases a b
+  -- The law of `samples/loops.agc` at both ends of `Int` and around them, so
+  -- the run sees that a range at the extremes is empty too.
+  out := out ++ edges.map fun a =>
+    { fn := "sum_empty_range", args := [toString a],
+      expected := showBoolM (Samples.Loops.sum_empty_range (AInt.ofInt a)) }
   -- A sum that overflows on its last value, up and down.
   out := out ++ [(intMax - 2, intMax), (intMin, intMin + 3)].map fun (a, b) =>
     { fn := "sum_range", args := [toString a, toString b],
