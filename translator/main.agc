@@ -50,8 +50,8 @@ JOBS = [
       "batch_matmul_batch", "batch_matmul_contract", "broadcast_dims", "broadcast_mismatch", "free_slot", "slot_width",
       "slot_of_row", "slot_write_index", "slot_write_axes", "slot_prefill_start", "slot_range", "slots_valid",
       "v_head_order", "v_head_inverse", "attn_qkv_gate_splits", "ssm_qkv_splits", "ssm_beta_alpha_splits",
-      "hc_down_inject_splits", "splits_cover?", "tiled_key_head", "tiled_key_heads", "ple_table_offset",
-      "ple_row_bytes", "ple_row_offset", "ple_bad_head", "ple_row_id", "ple_row_ids_valid?",
+      "hc_down_inject_splits", "splits_cover?", "split_landing", "tiled_key_head", "tiled_key_heads",
+      "ple_table_offset", "ple_row_bytes", "ple_row_offset", "ple_bad_head", "ple_row_id", "ple_row_ids_valid?",
     ],
     path: "Agentica/Ml/Tensor/ShapeRules.lean",
     namespace: "Agentica.Ml.Tensor.ShapeRules",
@@ -68,13 +68,14 @@ JOBS = [
     source: "ml/shape_laws.agc",
     roots: [
       "tiled_key_head_valid", "tiled_key_head_in_range", "offset_volume", "offset_valid", "offset_in_range",
-      "volume_valid", "volume_matches",
+      "volume_valid", "volume_matches", "split_holder", "split_landing_valid", "split_landing_keeps_device",
     ],
-    laws: ["tiled_key_head_in_range", "offset_in_range", "volume_matches"],
+    laws: ["tiled_key_head_in_range", "offset_in_range", "volume_matches", "split_landing_keeps_device"],
     requires: {
       "tiled_key_head_in_range": "tiled_key_head_valid",
       "offset_in_range": "offset_valid",
       "volume_matches": "volume_valid",
+      "split_landing_keeps_device": "split_landing_valid",
     },
     imports: {
       "vendor/ml/tensor/src/shape_rules.agc": "Agentica.Ml.Tensor.ShapeRules",

@@ -364,6 +364,81 @@ def volumeCases (s : List Int) : List Case :=
    mk "volume_matches" [showInts s]
      (showBoolM (Agentica.Ml.Tensor.ShapeRules.Laws.volume_matches (ints s)))]
 
+/-- `split_landing` of a reshape of `f` to `t`, the device of an element
+before and after it, the law and its precondition, at the elements `is`. -/
+def splitCase (f t : List Int) (axis parts : Int) (is : List Int) : List Case := Id.run do
+  let args := [showInts f, showInts t, toString axis, toString parts]
+  let mut out := [mk "split_landing" args
+    (showM (split_landing (ints f) (ints t) (int axis) (int parts)))]
+  for i in is do
+    -- `split_holder` walks `axis + 1...f.size`, which the Lean range lists in
+    -- full: only an axis near the shape, never one like `intMin`.
+    if -1 ≤ axis ∧ axis ≤ f.length then
+      out := out ++ [mk "split_holder" [showInts f, toString axis, toString parts, toString i]
+        (showM (Agentica.Ml.Tensor.ShapeRules.Laws.split_holder (ints f) (int axis) (int parts) (int i)))]
+    out := out ++
+      [mk "split_landing_valid" (args ++ [toString i])
+         (showBoolM (Agentica.Ml.Tensor.ShapeRules.Laws.split_landing_valid (ints f) (ints t) (int axis)
+           (int parts) (int i))),
+       mk "split_landing_keeps_device" (args ++ [toString i])
+         (showBoolM (Agentica.Ml.Tensor.ShapeRules.Laws.split_landing_keeps_device (ints f) (ints t)
+           (int axis) (int parts) (int i)))]
+  return out
+
+/-- The reshapes of ml's `shape_rules_test.agc` that keep a split (the heads of
+a projection, a GQA fold, a merge, the rows of a cache write) and the ones that
+do not, a split whose length does not split evenly (`[2, 3, 2]` to `[2, 6]`,
+where a landing would move elements), and inputs the guards refuse: no parts,
+an axis outside, an empty or a negative axis, a volume past `Int.MAX`. -/
+def splitCases : List Case := Id.run do
+  let mut out : List Case := []
+  let reshapes : List (List Int × List Int × Int × Int) :=
+    [([1, 4096], [1, 1, 32, 128], 1, 2), ([2, 1, 32, 128], [2, 1, 4096], 2, 2),
+     ([1, 32, 1, 128], [1, 8, 4, 128], 1, 2), ([2, 32, 3, 8], [2, 8, 12, 8], 1, 4),
+     ([8, 1, 8, 16], [8, 128], 2, 2), ([6, 64], [6, 1, 8, 8], 1, 2), ([4, 6], [24], 1, 2),
+     ([2, 6], [2, 2, 3], 1, 2), ([2, 6], [2, 3, 2], 1, 2), ([2, 6], [12], 1, 2), ([2, 3], [2, 3], 1, 2),
+     ([2, 4], [2, 4], 2, 2), ([2, 3, 2], [2, 6], 1, 2), ([2, 4, 3], [2, 2, 6], 1, 2),
+     ([2, 4, 3], [2, 12], 1, 4), ([3, 4], [12], 0, 3), ([3, 4], [3, 1, 4], 1, 4),
+     ([3, 4], [3, 4], 1, 0), ([3, 4], [3, 4], -1, 2), ([3, 4], [3, 4], intMin, 1),
+     ([3, 4], [3, 4], 1, intMax), ([3, 4], [3, 4], 1, -2), ([2, 0], [0], 1, 1), ([2, -2], [-4], 0, 2),
+     ([intMax, 2], [2, intMax], 1, 2), ([2, 2], [4, 1], 0, 2), ([4], [2, 2], 0, 2), ([], [], 0, 1)]
+  for (f, t, axis, parts) in reshapes do
+    let n := f.foldl (· * ·) 1
+    out := out ++ splitCase f t axis parts
+      (([-1, 0, 1, 2, 3, 5, n / 2, n - 1, n, intMax].filter (· ≤ intMax)).eraseDups)
+  return out
+
+/-- Random reshapes from `seed`: the same factors grouped in two ways, so most
+of them keep some split, an axis and a part count around the valid ones, and
+an element of the tensor or one past it. -/
+def splitRandomCases (seed : UInt64) (count : Nat) : List Case := Id.run do
+  let mut out : List Case := []
+  let mut s := seed
+  for _ in [0:count] do
+    let (n, s1) := randomIn s 1 6
+    s := s1
+    let mut factors : List Int := []
+    for _ in [0:n.toNat] do
+      let (x, s2) := randomIn s 1 4
+      factors := factors ++ [x]
+      s := s2
+    let mut f : List Int := []
+    let mut t : List Int := []
+    for x in factors do
+      let (a, s3) := next s
+      let (b, s4) := next s3
+      s := s4
+      f := if a % 2 == 0 && !f.isEmpty then f.dropLast ++ [f.getLast! * x] else f ++ [x]
+      t := if b % 2 == 0 && !t.isEmpty then t.dropLast ++ [t.getLast! * x] else t ++ [x]
+    let (axis, s5) := randomIn s (-1) (f.length + 2)
+    let (parts, s6) := randomIn s5 0 5
+    let total := factors.foldl (· * ·) 1
+    let (i, s7) := randomIn s6 (-1) (total.toNat + 2)
+    let (j, s8) := randomIn s7 0 total.toNat
+    s := s8
+    out := out ++ splitCase f t axis parts [i, j]
+  return out
+
 /-- The qwen4exp GGUF layout rules: small head counts (the model lists the
 range), every invalid input, and shapes one off. -/
 def qwenCases : List Case := Id.run do
@@ -901,7 +976,8 @@ def randomCases (seed : UInt64) (perFunction : Nat) : List Case := Id.run do
   return out
 
 def main : IO Unit := do
-  let cases := fixedCases ++ Shape.cases ++ randomCases 20261109 40 ++ Shape.randomCases 20261203 40
+  let cases := fixedCases ++ Shape.cases ++ Shape.splitCases ++ randomCases 20261109 40 ++
+    Shape.randomCases 20261203 40 ++ Shape.splitRandomCases 20261214 80
   let mut id := 0
   for c in cases do
     IO.println s!"{id}\t{c.fn}\t{" ".intercalate c.args}\t{c.expected}"

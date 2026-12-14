@@ -290,6 +290,38 @@ def splits_cover? (splits : List AInt) (total : AInt) : M Bool := do
     «at» ← Agentica.AInt.add «at» size
   return Agentica.AInt.eq «at» total
 
+def split_landing («from» to : List AInt) (axis parts : AInt) : M AInt := do
+  let t3 ← if (if (if Agentica.AInt.lt parts (Agentica.AInt.ofInt 1) then true else Agentica.AInt.lt axis (Agentica.AInt.ofInt 0)) then true else Agentica.AInt.ge axis (Agentica.List.size «from»)) then Pure.pure true else do
+    let t1 ← Agentica.List.at «from» axis
+    let t2 ← Agentica.AInt.mod t1 parts
+    Pure.pure (Agentica.AInt.ne t2 (Agentica.AInt.ofInt 0))
+  if t3 then
+    let t4 ← Agentica.AInt.neg (Agentica.AInt.ofInt 1)
+    return t4
+  let mut lead := (Agentica.AInt.ofInt 1)
+  for i in Agentica.Range.exclusive (Agentica.AInt.ofInt 0) axis do
+    let t5 ← Agentica.List.at «from» i
+    lead ← Agentica.AInt.mul lead t5
+  let mut held := (Agentica.AInt.ofInt 1)
+  for j in Agentica.Range.exclusive (Agentica.AInt.ofInt 0) (Agentica.List.size to) do
+    let t7 ← if Agentica.AInt.eq held lead then do
+      let t6 ← Agentica.List.at to j
+      Pure.pure (Agentica.AInt.gt t6 (Agentica.AInt.ofInt 1))
+    else Pure.pure false
+    if t7 then
+      let t8 ← Agentica.List.at to j
+      let t9 ← Agentica.AInt.mod t8 parts
+      if Agentica.AInt.ne t9 (Agentica.AInt.ofInt 0) then
+        let t10 ← Agentica.AInt.neg (Agentica.AInt.ofInt 1)
+        return t10
+      return j
+    let t11 ← Agentica.List.at to j
+    held ← Agentica.AInt.mul held t11
+    if Agentica.AInt.gt held lead then
+      let t12 ← Agentica.AInt.neg (Agentica.AInt.ofInt 1)
+      return t12
+  Agentica.AInt.neg (Agentica.AInt.ofInt 1)
+
 def tiled_key_head (v_index k_heads : AInt) : M AInt := do
   if (if Agentica.AInt.lt v_index (Agentica.AInt.ofInt 0) then true else Agentica.AInt.lt k_heads (Agentica.AInt.ofInt 1)) then
     let t1 ← Agentica.AInt.neg (Agentica.AInt.ofInt 1)
