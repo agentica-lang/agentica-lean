@@ -23,7 +23,7 @@ A proof here is about the Lean code. It says something about the real program on
 - **The hand models of StableHLO ops** (`Agentica/Model/Matmul.lean`: `dot_general` on matrices; `Agentica/Model/BatchMatmul.lean`: its shape rules when both sides have the same batch axes, `dotShape` and `DotOk`; `Agentica/Model/SlotWrites.lean`: `scatter` with a plain-set update and `dynamic_update_slice` with starts ≥ 0, on a cache by its row-major values, `scatter_writes` and `dus_writes`) are written from the spec. They are not proved. The differential test checks `dot` against ml's `Reference.matmul` (on axis 1 after `Reference.transpose`) on small integer matrices, which floats hold exactly; the other models are checked only by reading.
 - **The V head reorder of llama.cpp's converter** (`Agentica/Model/VHeads.lean`, `convert`): it writes the `[k, v / k, d]` value heads of a qwen4exp linear-attention layer as `[v / k, k, d]`, so HF head `a · (v / k) + b` lands at GGUF head `b · k + a` (`convert_index`). This is taken from ml#576 and the converter's source, not proved.
 - **The tiled `repeated` view** (`Agentica/Model/TiledHeads.lean`, `tiled_read`): ml's `Delta.repeated(x, times, tiled: true)` is a reshape, a broadcast and a reshape; the model reads a reshape as the same row-major offset and a broadcast by `source`. It is taken from `nn/src/delta.agc`, not translated, so not proved. ml's `test_tiled_repeat_matches_shape_rules_tiled_key_heads` (`nn/test/delta_test.agc`) checks the real view against `tiled_key_heads` on the reference backend and, when present, the ggml one, which with `tiled_key_heads_read` checks the model too.
-- **The Lean kernel** checks every proof (see below).
+- **The Lean kernel** checks every proof (see below). `scripts/recheck.sh` checks them again with two checkers of the pinned toolchain, so a proof does not rest on Lean's build alone: `leanchecker` replays every declaration through the same kernel from the built files, and `nanoda`, a type checker written apart from Lean's kernel, checks the exported environment.
 
 The ml code translated under `Agentica/Ml/` is the agentica-lang/ml commit in `ml-commit`. A proof about it holds for that commit; moving it is like moving the agentica pin: change the commit, translate again, and fix what breaks.
 
@@ -44,6 +44,13 @@ scripts/check.sh
 ```
 
 The axiom check also fails on escapes that add no axiom: an `unsafe` constant, and `@[implemented_by]` or `@[extern]`. `scripts/check.sh` runs the checks that the build cannot do alone: every file under `Agentica/` is imported by `Agentica.lean` (so the axiom check sees it), no file turns off the kernel with `debug.skipKernelTC`, and the axiom check itself still fails on a `sorry`, a `native_decide`, a `bv_decide` and each escape (`tests/AxiomFixture.lean`). CI runs it.
+
+```sh
+scripts/recheck.sh
+scripts/recheck.sh --self-test
+```
+
+`scripts/recheck.sh` runs, after the build, the independent checkers that ship with the pinned toolchain (Lean 4.35.0; no other tool is fetched). `leanchecker` replays every declaration of every `Agentica` module through Lean's kernel from the `.olean` files, which catches a declaration that reached the environment without the kernel check. `leanexport` (lean4export 3.1.0) writes the environment of `Agentica`, the Lean core included, and `nanoda` 0.4.19, a kernel written in Rust apart from Lean's, checks all of it (at least 60000 declarations, among them the Agentica proofs, or the script fails), with only the three standard axioms permitted. So a proof here rests on two kernels, not on one, and not on the build's own bookkeeping. `leanexport` is trusted to export faithfully: nanoda sees only its output, and `leanchecker` shares the C++ kernel of the build. `--self-test` builds `tests/RecheckFixture.lean`, a false theorem added with `debug.skipKernelTC`, which the build and the axiom check accept, and requires both checkers to reject it, and nanoda to pass a true theorem of the same file. CI runs both. `lean4lean` also ships with the toolchain, but it is built for a nightly of 4.35.0 and cannot read this toolchain's `.olean` files, so it is not used. The check needs about 3 minutes and 3.6 GB, the self-test about 20 seconds.
 
 ## The differential test
 

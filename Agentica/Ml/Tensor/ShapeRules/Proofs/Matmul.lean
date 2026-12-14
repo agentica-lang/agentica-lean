@@ -33,7 +33,11 @@ theorem matmul_shape_transpose (m k out inn : Nat) :
         ShapeRules.matmul_shape (ints [m, k]) (ints [inn, out]) (AInt.ofInt 0) ∧
       ShapeRules.matmul_shape (ints [m, k]) (ints [inn, out]) (AInt.ofInt 0) =
         pure (ints [m, out]) := by
-  exact ⟨rfl, rfl⟩
+  have h1 : ShapeRules.matmul_shape (ints [m, k]) (ints [out, inn]) (AInt.ofInt 1) =
+      pure (ints [m, out]) := rfl
+  have h0 : ShapeRules.matmul_shape (ints [m, k]) (ints [inn, out]) (AInt.ofInt 0) =
+      pure (ints [m, out]) := rfl
+  exact ⟨h1.trans h0.symm, h0⟩
 
 /-- The same through the axis ml passes, `matmul_rhs_contract true`. -/
 theorem matmul_shape_linear (m k out inn : Nat) :

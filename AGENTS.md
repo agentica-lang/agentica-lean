@@ -92,14 +92,19 @@ Check/Axioms.lean  fails the build when an Agentica declaration uses an axiom
                  other than propext, Classical.choice and Quot.sound
 scripts/check.sh the checks around the build (imports, escapes, self-test)
 tests/AxiomFixture.lean  bad proofs that the axiom check must reject
+scripts/recheck.sh  rechecks the built proofs with leanchecker and nanoda,
+                 which the pinned toolchain ships
+tests/RecheckFixture.lean  a false theorem that skipped the kernel, which
+                 `scripts/recheck.sh --self-test` must reject
 Diff/Main.lean   `lake exe diffcases`: the cases of the differential test,
                  with the Lean results
 diff/run.agc     runs the same cases on agentica
 scripts/difftest.py  runs both and compares
 scripts/lawtest.py   runs every law on agentica over the difftest's inputs
-.github/         CI: elan, `lake build --wfail`, `scripts/check.sh`, the
-                 translator, `scripts/ml.sh`, then the differential test and
-                 the law test on the pinned agentica; ci.yml skips a change
+.github/         CI: elan, `lake build --wfail`, `scripts/check.sh`,
+                 `scripts/recheck.sh`, the translator, `scripts/ml.sh`, then
+                 the differential test and the law test on the pinned
+                 agentica; ci.yml skips a change
                  of only docs/ or Markdown
 ```
 
@@ -109,6 +114,12 @@ scripts/lawtest.py   runs every law on agentica over the difftest's inputs
   fails it.
 - `scripts/check.sh`: the imports of `Agentica.lean`, the banned escapes, and
   a test that the axiom check fails on a bad fixture. Run it after the build.
+- `scripts/recheck.sh` (and `--self-test`): the proofs again, through
+  `leanchecker` and the independent kernel `nanoda` (about 3 minutes and
+  3.6 GB). Run it after the build. A proof Lean accepts can still be one
+  nanoda cannot finish: on `matmul_shape_transpose`, an `rfl` between two
+  calls, its def-eq search overflowed the stack, and the proof now compares
+  each side to its value. A new deep `rfl` proof may need the same.
 - `agentica translator/main.agc`: write the translations; `--check` fails
   on a stale one. `agentica test translator`: the translator's tests. CI runs
   both, with `agentica fmt --check` and `agentica lint --strict`.

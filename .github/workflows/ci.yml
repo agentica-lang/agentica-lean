@@ -22,7 +22,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     env:
       # elan is pinned here; the Lean version is pinned by lean-toolchain.
       ELAN_VERSION: 4.2.4
@@ -66,6 +66,15 @@ jobs:
       # The checks the build cannot do alone, and a self-test of the axiom check.
       - name: Check imports, escapes and the axiom check
         run: scripts/check.sh
+
+      # The proofs once more, by checkers the pinned toolchain ships:
+      # leanchecker replays every declaration through Lean's kernel, and
+      # nanoda, a kernel written apart, checks the exported environment.
+      # The self-test plants a declaration that skipped the kernel.
+      - name: Recheck the proofs with leanchecker and nanoda
+        run: |
+          scripts/recheck.sh
+          scripts/recheck.sh --self-test
 
       # The agentica release the prelude is checked against (README.md).
       - name: Install the pinned Agentica release
