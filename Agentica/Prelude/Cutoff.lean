@@ -13,6 +13,13 @@ names its outcome, so a proof about a function with a cutoff must show that
 the path to it is not taken for the inputs it speaks of. The VM still runs
 the real expression: the differential test does not compare a case whose
 Lean result is a cutoff (`scripts/difftest.py`).
+
+Two forms do pass a cutoff, so a hand theorem about a function that reaches
+one must not use them on a path that can reach it: a negation of `.ok`
+(`r ≠ .ok v`, `¬ r = .ok v`), and a hypothesis `r = .ok v`, which a cutoff
+makes vacuous. Both hold at a cutoff while the VM may give exactly `v`:
+`volume s ≠ .ok (.error m)` is provable at a negative dimension, where the
+VM returns that error. A halt is stated as `Halts r`, below.
 -/
 
 namespace Agentica

@@ -32,6 +32,8 @@ end
 ## Translates `job` from `found`, the answer of `Analysis.bodies` for `job.source`, and `outline`, the answer of
 ## `Analysis.outline` for it, which gives the fields of its structs and the variants of its enums: the text of the Lean
 ## file.
+## It sees the cutoffs of `job` alone: a precondition that reaches a cutoff of another file passes. `main.agc` calls
+## `translate_with`; this form is for tests of one file.
 def translate(job: Job, found: Analysis.Bodies, outline: Analysis.Outline) -> Result[String]
   translate_with(job, found, outline, {})
 end
@@ -60,7 +62,7 @@ def translate_with(
 
   functions = found.functions.reduce({}) do |m: Map[String, Analysis.Body], f| m.put(f.linked, f) end
   order = try ordered(functions, job.roots)
-  reaching = cut_reach([job], [found], reach).get(job.source).unwrap_or({})
+  reaching = cut_reach([job], [found], reach).get(job.namespace).unwrap_or({})
   laws = try law_texts(job, functions, reaching)
   for name in job.cutoffs.keys
     return error("#{name}: has cutoffs but is not translated") if !order.include?(name)
@@ -202,9 +204,11 @@ def law_texts(job: Job, functions: Map[String, Analysis.Body], cut: Map[String, 
   ok("\n\n" + texts.join("\n\n"))
 end
 
-## The functions of each job's source that reach a cutoff, each mapped to the function with the cutoff (`NAME of
-## FILE`): a function in `cutoffs`, and every function of the jobs that calls one, through the imports too. `founds`
-## are the answers of `Analysis.bodies` for the jobs, in order; `seed` is an earlier answer to start from.
+## The functions of each job that reach a cutoff, by the job's namespace, each mapped to the function with the cutoff
+## (`NAME of NAMESPACE`): a function in `cutoffs`, and every function of the jobs that calls one, through the imports
+## too. A call into another file is found by the namespace the job's `imports` give that file, as the translation
+## writes it. `founds` are the answers of `Analysis.bodies` for the jobs, in order; `seed` is an earlier answer to
+## start from.
 def cut_reach(
   jobs: List[Job],
   founds: List[Analysis.Bodies],
@@ -212,23 +216,23 @@ def cut_reach(
 ) -> Map[String, Map[String, String]]
   reach = seed
   for job in jobs
-    own = reach.get(job.source).unwrap_or({})
+    own = reach.get(job.namespace).unwrap_or({})
     for name in job.cutoffs.keys
-      own = own.put(name, "#{name} of #{job.source}")
+      own = own.put(name, "#{name} of #{job.namespace}")
     end
-    reach = reach.put(job.source, own)
+    reach = reach.put(job.namespace, own)
   end
   changed = true
   while changed
     changed = false
     for k in 0...jobs.size
-      file = jobs[k].source
+      job = jobs[k]
       for f in founds[k].functions
-        own = reach.get(file).unwrap_or({})
+        own = reach.get(job.namespace).unwrap_or({})
         if !own.key?(f.linked)
-          case reached(f.body, file, founds[k], reach)
+          case reached(f.body, job, founds[k], reach)
             some(cut) ->
-              reach = reach.put(file, own.put(f.linked, cut))
+              reach = reach.put(job.namespace, own.put(f.linked, cut))
               changed = true
             none -> nil
           end
@@ -785,6 +789,8 @@ def statement(functions: Map[String, Analysis.Body], gen: Gen, node: Analysis.No
     "next" -> ok(emit(gen, "continue").with(terminal: true))
     "break" -> ok(emit(gen, "break").with(terminal: true))
     "call", "op", "neg", "index" ->
+      return error(refuse(node, "a cutoff as a statement")) if gen.cutoffs.include?(place(node))
+
       parts = try value(functions, gen, node)
       return error(refuse(node, "a pure value as a statement")) if !parts.halts
       return ok(emit(parts.gen, parts.text)) if node.type.name == "Void"
@@ -1513,27 +1519,28 @@ def cut_modules(modules: Set[String], cutoffs: List[String]) -> Result[Set[Strin
   ok(Set.new(modules.to_a.select { |m| !m.start_with?(CUT) }))
 end
 
-# The function with a cutoff that a call in `nodes` reaches, if one does.
+# The function with a cutoff that a call in `nodes` reaches, if one does. A call into a file the job does not import
+# is not translated, so it reaches nothing here.
 def reached(
   nodes: List[Analysis.Node],
-  file: String,
+  job: Job,
   found: Analysis.Bodies,
   reach: Map[String, Map[String, String]],
 ) -> Optional[String]
   for node in nodes
     if node.kind == "call"
-      callee_file = file
+      namespace = job.namespace
       callee = node.target
       for mod in found.modules
         if mod.prefix != "" and node.target.start_with?(mod.prefix)
-          callee_file = mod.file
+          namespace = job.imports.get(mod.file).unwrap_or("")
           callee = node.target.slice(mod.prefix.length, node.target.length - mod.prefix.length)
         end
       end
-      cut = reach.get(callee_file).unwrap_or({}).get(callee)
+      cut = reach.get(namespace).unwrap_or({}).get(callee)
       return cut if cut.some?
     end
-    inner = reached(node.children, file, found, reach)
+    inner = reached(node.children, job, found, reach)
     return inner if inner.some?
   end
   none

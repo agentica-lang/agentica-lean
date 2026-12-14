@@ -212,7 +212,14 @@ all of it.
   `ml/shape_laws.agc` proves it unreached under its precondition
   (`Agentica/Ml/Tensor/ShapeRules/Proofs/Volume.lean`). `scripts/check.sh`
   lets a negative dimension through the precondition: the law is then proved
-  false, since `volume` gives `.error .cutoff`, and the proof fails.
+  false, since `volume` gives `.error .cutoff` (the hand proof also fails,
+  but only because it states the guard's text). A hand theorem about a
+  function that reaches a cutoff must not state `r ≠ .ok v` or
+  `¬ r = .ok v`, and must not take `r = .ok v` as a hypothesis on a path
+  that can reach the cutoff: those hold at a cutoff while the VM may give
+  exactly `v` (`volume s ≠ .ok (.error m)` is provable at a negative
+  dimension, where the VM returns that error). A cutoff in statement
+  position is refused.
 - **Not modelled.** The stack depth (`RUNTIME-STACK-OVERFLOW`), the step
   limit (`RUNTIME-STEP-LIMIT`, `--max-steps`) and memory. A theorem may give
   a value where the VM runs out of them.

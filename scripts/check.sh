@@ -198,9 +198,11 @@ cp Agentica/Ml/Tensor/ShapeRules/Laws.lean "$ml_law"
 
 # 8. Make the cutoff of `volume` reachable: a precondition that lets `-1`
 #    through (`d < -1` in place of `d < 0`) holds at `[-1, -1]`, where `volume`
-#    reaches its cutoff. The translation must still build, the law must then
-#    be provably false (its value there is `.error .cutoff`, not `.ok true`),
-#    and the proof of `volume_matches` must fail.
+#    reaches its cutoff. The translation must still build, and the law must
+#    then be provably false (its value there is `.error .cutoff`, not
+#    `.ok true`): `VolumeCut.lean` is the test. The hand proof must fail too,
+#    but that only shows it does not survive a changed guard: it states the
+#    guard's text, so any edit of it breaks the proof.
 cutoff_guard='Agentica.AInt.lt d (Agentica.AInt.ofInt 0)'
 if [ "$(grep -cF "$cutoff_guard" "$ml_law")" != 1 ]; then
   echo "the guard $cutoff_guard is not once in $ml_law"

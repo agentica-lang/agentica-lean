@@ -1371,7 +1371,7 @@ def test_refuses_a_precondition_that_reaches_a_cutoff() -> Result[Void]
     ok(text) -> error("translated:\n#{text}")
     error(e) ->
       Test.assert(
-        e.message.include?("same: its precondition small reaches the cutoff in total of translator_fixture.agc"),
+        e.message.include?("same: its precondition small reaches the cutoff in total of Agentica.Out"),
         e.message,
       )
   end
@@ -1395,8 +1395,9 @@ def test_refuses_a_precondition_that_reaches_a_cutoff_of_an_import() -> Result[V
   lib_found = try Analysis.bodies(session, lib)
   found = try Analysis.bodies(session, path)
   outline = try Analysis.outline(session, path)
+  # The library's job spells its source another way: the reach goes by namespace, as the translation does.
   lib_job = Lean.Job(
-    source: lib,
+    source: "./#{lib}",
     roots: ["total"],
     path: "Lib.lean",
     namespace: "Agentica.Lib",
@@ -1422,8 +1423,36 @@ def test_refuses_a_precondition_that_reaches_a_cutoff_of_an_import() -> Result[V
     ok(text) -> error("translated:\n#{text}")
     error(e) ->
       Test.assert(
-        e.message.include?("same: its precondition small reaches the cutoff in total of cut_lib.agc"),
+        e.message.include?("same: its precondition small reaches the cutoff in total of Agentica.Lib"),
         e.message,
       )
+  end
+end
+
+def test_refuses_a_cutoff_as_a_statement() -> Result[Void]
+  source = <<~AGC
+    def total(shape: List[Int]) -> Int
+      shape.size + 1
+      shape.size
+    end
+  AGC
+  path = "translator_fixture.agc"
+  session = Analysis.workspace()
+    |> Analysis.open()
+    |> Analysis.update(path, source)
+
+  found = try Analysis.bodies(session, path)
+  outline = try Analysis.outline(session, path)
+  job = Lean.Job(
+    source: path,
+    roots: ["total"],
+    path: "Out.lean",
+    namespace: "Agentica.Out",
+    cutoffs: {"total": ["2:3"]},
+  )
+
+  case Lean.translate(job, found, outline)
+    ok(text) -> error("translated:\n#{text}")
+    error(e) -> Test.assert(e.message.include?("total: line 2:3: a cutoff as a statement is a later step"), e.message)
   end
 end
