@@ -6,11 +6,9 @@ weight: 30
 
 # Examples
 
-Each example is real code from the repo, and each one names the file it comes from.
-
 ## A function and the Lean the translator writes
 
-`samples/loops.agc` (lines 38 to 43) has this function:
+`samples/loops.agc` has this function:
 
 ```agentica
 ## `start + 1`, an error for a negative `start`.
@@ -21,7 +19,7 @@ def step(start: Int) -> Result[Int]
 end
 ```
 
-The translator writes it to `Agentica/Samples/Loops.lean` (lines 53 to 57). Do not edit that file by hand:
+The translator writes it to `Agentica/Samples/Loops.lean`. Do not edit that file by hand:
 
 ```lean
 def step (start : AInt) : M (Result AInt) := do
@@ -36,7 +34,7 @@ The `←` marks the `+`, which halts on overflow. The `<` test is a plain functi
 ## A theorem about translated code
 
 `Agentica/Std/Binary/Proofs/RoundTrip.lean` proves that each writer gives bytes that its reader turns back into the same value.
-This is the statement for `write_u16_le`, from line 83:
+This is the statement for `write_u16_le`:
 
 ```lean
 /-- `write_u16_le` never halts, and `read_u16_le` at offset 0 of its bytes
@@ -46,8 +44,7 @@ theorem write_u16_le_round_trip (v : AUInt16) :
       read_u16_le b (AInt.ofInt 0) = pure (.ok v) := by
 ```
 
-Both `write_u16_le` and `read_u16_le` are in `Agentica/Std/Binary.lean`, which the translator writes from `std/binary`.
-The proof is in the file, and the Lean kernel checks it.
+Both functions are in `Agentica/Std/Binary.lean`, which the translator writes from `std/binary`. The proof is in the file.
 
 ## The GQA fold of ml
 
@@ -77,5 +74,4 @@ theorem offset_fold (b kv group s d bi h i di : Nat)
         pure (AInt.ofInt (Model.offset [b, kv * group, s, d] [bi, h, i, di])) := by
 ```
 
-The proof of this theorem uses `Model.offset_fold`.
-The ml code it is about is the commit in `ml-commit`, so the proof holds for that commit.
+The proof uses `Model.offset_fold`.

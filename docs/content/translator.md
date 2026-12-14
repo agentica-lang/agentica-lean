@@ -14,11 +14,11 @@ It writes a Lean definition for each function that a job names, and for each fun
 
 ## What it accepts
 
-- `Int`: literals, `+`, `-` and unary `-` (they halt on overflow), comparisons such as `<`, `>=` and `==`, and `shift_left`, `shift_right`, `bit_and` and `bit_or`.
-- The sized types: `UInt8` to `UInt64`, and `Int8` to `Int32`.
+- `Int`: literals, `+`, `-` and unary `-` (they halt on overflow), comparisons such as `<`, `>=` and `==`, `and`, `or`, and `shift_left`, `shift_right`, `bit_and` and `bit_or`.
+- The sized types: `UInt8` to `UInt64`, and `Int8` to `Int32`, with `wrap_*` and `to_i`.
 - `Bytes`: `size`, `data[i]` (it halts outside the bytes), `+` and `Bytes.from_list`.
 - `List[Int]`: list literals, `xs[i]` (it halts outside the list), `size`, `push`, `+`, `set`, `reverse` and `include?`.
-- `Result`: `ok`, `error` with a message and a kind, `unwrap!`, and `try`.
+- `Result`: `ok`, `error` with a message and a kind, `unwrap!`, and `try` as a statement and as an expression.
 - A string interpolation of `String` and `Int`.
 - Local bindings, new values of locals and parameters, `if`, `return`, calls of private functions of the same file, and calls of functions of another file where the job names that file's translation in `imports`.
 - `for` over a `List` or a literal range, with `next` and `break`.
@@ -32,13 +32,13 @@ It writes a Lean definition for each function that a job names, and for each fun
 - A `case` with a guard, a nested or literal pattern, an `ok` or `error` pattern, or a `case` as a value.
 - A `for` over `Bytes` or a `Set`.
 - A `for` over a range that is held in a variable.
-- Recursion, except a function that calls itself on the tail of a `List` parameter: it starts with `return ... if xs.empty?` (or is `if xs.empty? ... else ... end`) and passes `xs.drop(1)`. Lean checks that the Lean function ends (`samples/lists.agc`); on the VM a self-call that is not the last step still halts with `RUNTIME-STACK-OVERFLOW` after about 10000 levels, which the model does not show. Mutual recursion and recursion inside a block are refused too.
+- Recursion, except a function that calls itself on the tail of a `List` parameter: it starts with `return ... if xs.empty?` (or is `if xs.empty? ... else ... end`) and passes `xs.drop(1)`. Lean checks that the Lean function ends (`samples/lists.agc`). Mutual recursion and recursion inside a block are refused too.
 
 ## Cutoffs
 
-A job can name the place of an expression the translator refuses, as a cutoff of one function (`cutoffs` in `translator/main.agc`). The translation writes `Agentica.cutoff` there: an outcome that is not `.ok` and not a VM error. So no theorem passes a path that reaches it, and a proof about the function must show its guards keep the inputs away from it. The VM still runs the real expression, and the differential test does not compare a case that reaches a cutoff in Lean.
+A job can name the place of an expression the translator refuses as a cutoff of one function (`cutoffs` in `translator/main.agc`). The translation writes `Agentica.cutoff` there: an outcome that is not `.ok` and not a VM error. So no theorem passes a path that reaches it, and a proof about the function must show its guards keep the inputs away from it. The VM still runs the real expression, and the differential test does not compare a case that reaches a cutoff in Lean.
 
-`volume` of ml's `torch_shapes.agc` builds the message of a negative dimension from the shape, a `List` interpolation. That message is its cutoff, and the law `volume_matches` proves it is not reached when no dimension is negative.
+An example is `volume` of ml's `torch_shapes.agc`: the message of a negative dimension interpolates a `List`. The law `volume_matches` proves that message is not reached when no dimension is negative.
 
 ## What the Lean looks like
 
@@ -67,16 +67,15 @@ def ten_div_mul_law_witness : Prop :=
   ∃ (n : AInt), Agentica.Samples.Loops.small_divisor n = .ok true
 ```
 
-- The translator refuses a law that is not a `Bool` function, is not one of the job's functions, is listed twice, or whose `NAME_law` name is already a function; and likewise a precondition that is not a `Bool` function of the job's functions over the law's parameters, is the law itself, or whose `NAME_law_witness` name is already a function.
+- The translator refuses a law that is not a `Bool` function, is not one of the job's functions, is listed twice, or whose `NAME_law` name is already a function; and likewise a precondition that is not a `Bool` function of the job's functions over the law's parameters (same arity and types), is the law itself, is not in `laws`, or whose `NAME_law_witness` name is already a function.
 - The proofs are not generated: they are written by hand beside the generated file. `Agentica/Samples/Loops/Proofs/` proves the laws of `samples/loops.agc`, both halves of the preconditioned one included.
-- One law is over ml's `ShapeRules`: `tiled_key_head_in_range`, under the precondition `tiled_key_head_valid` (`v_index >= 0 and k_heads >= 1`), proved in `Agentica/Ml/Tensor/ShapeRules/Proofs/TiledKeyHeadRange.lean`. It lives in `ml/shape_laws.agc`, which calls the pinned vendor function; its job names the vendor translation in `imports`, so the call is written by its full name and the function is not translated again.
 - The differential test runs a law, and its precondition when it has one, as ordinary `Bool` functions on both sides.
 
 ## What is not modelled
 
-- The stack depth (`RUNTIME-STACK-OVERFLOW`), the step limit (`RUNTIME-STEP-LIMIT`) and memory.
+- The stack depth (`RUNTIME-STACK-OVERFLOW`, after about 10000 levels), the step limit (`RUNTIME-STEP-LIMIT`, `--max-steps`) and memory.
 - A theorem can give a value where the VM runs out of one of them.
 
 ## The full design
 
-The decisions and the options that were weighed are in [docs/translator.md](https://github.com/agentica-lang/agentica-lean/blob/main/docs/translator.md) on GitHub.
+The decisions, the Lean shape of each construct and the options that were weighed are in [docs/translator.md](https://github.com/agentica-lang/agentica-lean/blob/main/docs/translator.md) on GitHub.
