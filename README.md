@@ -24,7 +24,7 @@ A proof here is about the Lean code. It says something about the real program on
 
 The C code of the VM is not proved here, only tested through the binary, on one pinned `agentica` release. Proofs of the C code itself (for example with CBMC) belong in the agentica repo.
 
-A counterexample names the claim it breaks. For a translated function it is an input on which a law is false: `scripts/lawtest.py` prints the law, the arguments and the VM result, and the input can be run again on the binary. For a hand model it is a claim about the model: `Agentica/Model/ShortSearch/Trace.lean` returns the trace of a blocked search (`findTrace`), and `checkTrace` replays it against the model's rules. Its theorems say what that means.
+A counterexample names the claim it breaks. For a translated function it is an input on which a law is false: `scripts/lawtest.py` prints the law, the arguments and the VM result, and the input can be run again on the binary. For a hand model it is a claim about the model: `Agentica/Model/ShortSearch/Trace.lean` returns the trace of a blocked search (`findTrace`), and `checkTrace` replays it against the model's rules. Its theorems say what that means. Whether cchecker's own search blocks on the same graph is not proved here; that is for cchecker's tests.
 
 ## Use it
 

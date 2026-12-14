@@ -78,4 +78,4 @@ python3 scripts/lawtest.py --self-test
 
 - The test runs every law of `translator/main.agc` on the binary, over the arguments of the same cases for the law and for its precondition. A case passes only when the law gives `true`. A halt is a failure.
 - Where the precondition is false or halts, the case is skipped and counted. A law fails when fewer than 10 cases are left; `small_divisor`, which holds at four Ints only, must hold at exactly those four (1, 2, 5 and 10). A failing case prints the law, its arguments and the VM result.
-- The script also fails with no laws, a law with no cases, or a case it cannot read or that has no result. `--self-test` plants these failures, false and halting laws, and preconditions below their minimum, and CI runs both.
+- The script also fails with no laws, a law with fewer than 40 inputs (its cases and its precondition's together), or a case it cannot read or that has no result. `--self-test` plants these failures, false and halting laws, and preconditions below their minimum, and CI runs both.

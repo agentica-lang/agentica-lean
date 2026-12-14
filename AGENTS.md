@@ -38,7 +38,10 @@ samples/             small .agc programs the translator and the difftest use
 diff/run.agc         runs the difftest's cases on agentica; Diff/Main.lean is
                      the cases with the Lean results (`lake exe diffcases`)
 scripts/             check.sh (the checks around the build), recheck.sh, ml.sh,
-                     ml-drift.sh, difftest.py, lawtest.py, builtins_check.py
+                     difftest.py, lawtest.py, builtins_check.py
+                     ml-drift.sh: fails when the parts of ml that the translator
+                     reads differ from ml-commit at ml main (daily in
+                     ml-drift.yml; GitHub pauses it after 60 idle days)
 tests/               AxiomFixture.lean and RecheckFixture.lean: bad proofs the
                      checks must reject
 Check/Axioms.lean    fails the build on an axiom other than propext,
