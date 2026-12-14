@@ -340,6 +340,12 @@ def check(root: pathlib.Path) -> tuple[int, list[str]]:
     difftest = (root / "scripts/difftest.py").read_text(encoding="utf-8")
     functions = parse_functions(difftest)
     planted = parse_functions(difftest, "PLANTED")
+    lawtest = (root / "scripts/lawtest.py").read_text(encoding="utf-8")
+    for name in sorted(planted & functions):
+        errors.append(f"PLANTED entry {name!r} is also in FUNCTIONS")
+    for name in sorted(planted):
+        if f'"{name}"' not in lawtest:
+            errors.append(f"PLANTED entry {name!r} is not run by scripts/lawtest.py")
     calls = parse_calls((root / "diff/run.agc").read_text(encoding="utf-8"))
     diff_raw = (root / "Diff/Main.lean").read_text(encoding="utf-8")
     diff = strip_lean_comments(diff_raw)
@@ -418,7 +424,7 @@ def check(root: pathlib.Path) -> tuple[int, list[str]]:
 
 def copy_tree(root: pathlib.Path, dst: pathlib.Path) -> None:
     names = ["translator/lean.agc", "Agentica.lean", "scripts/difftest.py",
-             "diff/run.agc", "Diff/Main.lean"]
+             "scripts/lawtest.py", "diff/run.agc", "Diff/Main.lean"]
     names += [str(p.relative_to(root)) for p in (root / "Agentica/Prelude").rglob("*.lean")]
     for name in names:
         target = dst / name
@@ -448,6 +454,12 @@ def self_test(root: pathlib.Path) -> int:
          lambda t: replace(t, "Agentica/Prelude/Int/Arith.lean",
                            "def AInt.add (a b : AInt)", "def AInt.add (a : AInt)"),
          "arity mismatch"),
+        ("a planted call_ that lawtest.py never runs",
+         lambda t: replace(t, "scripts/lawtest.py", '"split_landing_unchecked_to"', '"unrun"'),
+         "is not run by scripts/lawtest.py"),
+        ("a planted name that is also in FUNCTIONS",
+         lambda t: replace(t, "scripts/difftest.py", '"add",', '"add", "split_landing_unchecked",'),
+         "is also in FUNCTIONS"),
         ("a halts flag that disagrees with the return type",
          lambda t: replace(t, "translator/lean.agc",
                            'Agentica.AInt.shift_left", halts: true',

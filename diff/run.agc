@@ -34,7 +34,7 @@ SHAPE_ARGS = {
   "tiled_key_head_valid": "ii", "tiled_key_head_in_range": "ii", "ple_table_offset": "ii", "ple_row_bytes": "iii",
   "ple_row_offset": "iii", "ple_bad_head": "lli", "ple_row_id": "iii", "ple_row_ids_valid?": "li",
   "split_landing": "llii", "split_holder": "liii", "split_landing_valid": "lliii",
-  "split_landing_keeps_device": "lliii", "split_landing_unchecked": "lliii",
+  "split_landing_keeps_device": "lliii", "split_landing_unchecked": "lliii", "split_landing_unchecked_to": "lliii",
 }
 
 def call_add(a: Int, b: Int) -> String = "int #{a + b}"
@@ -492,10 +492,25 @@ def call_split_landing_keeps_device(from: List[Int], to: List[Int], axis: Int, p
   "bool #{ShapeLaws.split_landing_keeps_device(from, to, axis, parts, i)}"
 end
 
-# The law `split_landing_keeps_device` over a planted bug: `split_landing` without its check that `from[axis]` splits
-# evenly. `scripts/lawtest.py --self-test` runs it over the cases of the law and requires it to fail.
+# The law `split_landing_keeps_device` over two planted bugs of `split_landing`: without its check that `from[axis]`
+# splits evenly, and without its check that `to[j]` does. `scripts/lawtest.py --self-test` runs each over the cases of
+# the law and requires it to fail. `planted_landing` is a copy of `split_landing` in `tensor/src/shape_rules.agc` at
+# `ml-commit`: a bump of `ml-commit` that changes `split_landing` changes it too.
 def call_split_landing_unchecked(from: List[Int], to: List[Int], axis: Int, parts: Int, i: Int) -> String
-  return "bool true" if parts < 1 or axis < 0 or axis >= from.size
+  at = planted_landing(from, to, axis, parts, false, true)
+  return "bool true" if at < 0
+  "bool #{ShapeLaws.split_holder(to, at, parts, i) == ShapeLaws.split_holder(from, axis, parts, i)}"
+end
+
+def call_split_landing_unchecked_to(from: List[Int], to: List[Int], axis: Int, parts: Int, i: Int) -> String
+  at = planted_landing(from, to, axis, parts, true, false)
+  return "bool true" if at < 0
+  "bool #{ShapeLaws.split_holder(to, at, parts, i) == ShapeLaws.split_holder(from, axis, parts, i)}"
+end
+
+def planted_landing(from: List[Int], to: List[Int], axis: Int, parts: Int, check_from: Bool, check_to: Bool) -> Int
+  return -1 if parts < 1 or axis < 0 or axis >= from.size
+  return -1 if check_from and from[axis] % parts != 0
   lead = 1
   for k in 0...axis
     lead = lead * from[k]
@@ -504,15 +519,15 @@ def call_split_landing_unchecked(from: List[Int], to: List[Int], axis: Int, part
   held = 1
   for j in 0...to.size
     if held == lead and to[j] > 1
-      return "bool true" if to[j] % parts != 0
-      return "bool #{ShapeLaws.split_holder(to, j, parts, i) == ShapeLaws.split_holder(from, axis, parts, i)}"
+      return -1 if check_to and to[j] % parts != 0
+      return j
     end
 
     held = held * to[j]
-    return "bool true" if held > lead
+    return -1 if held > lead
   end
 
-  "bool true"
+  -1
 end
 
 def call_offset_in_range(shape: List[Int], index: List[Int]) -> String
@@ -710,6 +725,7 @@ def run_shape_case(name: String, args: List[String]) -> String
     "split_landing_valid" -> call_split_landing_valid(lists[0], lists[1], ints[0], ints[1], ints[2])
     "split_landing_keeps_device" -> call_split_landing_keeps_device(lists[0], lists[1], ints[0], ints[1], ints[2])
     "split_landing_unchecked" -> call_split_landing_unchecked(lists[0], lists[1], ints[0], ints[1], ints[2])
+    "split_landing_unchecked_to" -> call_split_landing_unchecked_to(lists[0], lists[1], ints[0], ints[1], ints[2])
     _ -> call_broadcast_mismatch(lists[0], lists[1])
   end
 end

@@ -29,7 +29,17 @@ on both sides.
 Without the checks of `split_landing` that both lengths split evenly the law
 is false: `[2, 3, 2]` to `[2, 6]` along axis 1 over 2 devices would land on
 axis 1 and move element 2 from device 1 to device 0 (`unchecked_moves`).
-`scripts/lawtest.py --self-test` runs that mutant on the VM.
+`scripts/lawtest.py --self-test` runs that mutant on the VM, and one without
+the check that `to[j]` splits evenly.
+
+Two steps from this law to the emitted program are not proved here. First,
+that each device holds the same elements before and after the reshape is
+enough for the reshape of each device's block to be its part of the global
+reshape: this takes the order of the elements in a block to be the global
+row-major order kept to that block. Second, the in and out shardings of
+`reshaped` (`per_value(some(axis))` in `tensor/src/stablehlo/lines.agc`) are
+taken to be Shardy's even split of the axis in `parts` blocks, the split
+`split_holder` computes.
 -/
 
 namespace Agentica.Ml.Tensor.ShapeRules.Proofs

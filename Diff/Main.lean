@@ -372,8 +372,8 @@ def splitCase (f t : List Int) (axis parts : Int) (is : List Int) : List Case :=
     (showM (split_landing (ints f) (ints t) (int axis) (int parts)))]
   for i in is do
     -- `split_holder` walks `axis + 1...f.size`, which the Lean range lists in
-    -- full: only an axis near the shape, never one like `intMin`.
-    if -1 ≤ axis ∧ axis ≤ f.length then
+    -- full: an axis far below the shape, like `intMin`, would list ~2^63.
+    if -(f.length + 2 : Int) ≤ axis then
       out := out ++ [mk "split_holder" [showInts f, toString axis, toString parts, toString i]
         (showM (Agentica.Ml.Tensor.ShapeRules.Laws.split_holder (ints f) (int axis) (int parts) (int i)))]
     out := out ++
