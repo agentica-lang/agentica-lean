@@ -92,9 +92,10 @@ end
 ## The precondition of the window laws: the guards of ml's `tensor.agc` (`check_window`: a stride of at least 1 and a
 ## padding that is not negative; `check_window_fits`: a nonempty input that holds one window), a kernel that is not
 ## negative (it is a dimension), and a length for which `windowed_length` does not count past `Int.MAX`. Those
-## functions are private to `tensor.agc`, so they are written here as `Bool`; `Agentica/Ml/Tensor/Window.lean`
-## translates them and proves they pass exactly where this holds (`window_valid_iff_guards`). `length + 2 * padding`
-## halts, as in `check_window_fits`, where the padding is past `Int.MAX / 2`.
+## functions are private to `tensor.agc`, so they are written here as `Bool`. This is a stricter copy of the two
+## guards, not an exact one: it adds the kernel and the length conditions. `Agentica/Ml/Tensor/Window.lean` translates
+## the guards, and `window_valid_iff_guards` proves they pass exactly where this holds with those two conditions added.
+## `length + 2 * padding` halts, as in `check_window_fits`, where the padding is past `Int.MAX / 2`.
 def window_valid(length: Int, kernel: Int, stride: Int, padding: Int) -> Bool
   return false if stride < 1 or padding < 0 or length < 1
   return false if length + 2 * padding < kernel
@@ -127,21 +128,23 @@ def conv1d_valid(shape: List[Int], _out_channels: Int, kernel: Int, stride: Int,
   window1d_valid(shape, kernel, stride, padding)
 end
 
-## A law with a precondition: where `conv1d_valid` holds, the shape of a `conv1d` keeps the rank, has `out_channels`
-## before the last axis and the window count of the last one.
+## A law with a precondition: where `conv1d_valid` holds, the shape of a `conv1d` keeps the rank and the leading axis
+## (the batch of a rank-3 input), has `out_channels` before the last axis and the window count of the last one.
 def conv1d_shape_counts(shape: List[Int], out_channels: Int, kernel: Int, stride: Int, padding: Int) -> Bool
   out = Shapes.conv1d_output_shape(shape, out_channels, kernel, stride, padding)
   last = shape.size - 1
   return false if out.size != shape.size or out[last - 1] != out_channels
+  return false if shape.size == 3 and out[0] != shape[0]
   window_counted(shape[last], kernel, stride, padding, out[last])
 end
 
-## A law with a precondition: where `window1d_valid` holds, the shape of an `avg_pool1d` keeps the rank and has the
-## window count of the last axis.
+## A law with a precondition: where `window1d_valid` holds, the shape of an `avg_pool1d` keeps the rank and the
+## leading axes and has the window count of the last axis.
 def avg_pool1d_shape_counts(shape: List[Int], kernel: Int, stride: Int, padding: Int) -> Bool
   out = Shapes.avg_pool1d_output_shape(shape, kernel, stride, padding)
   last = shape.size - 1
-  return false if out.size != shape.size
+  return false if out.size != shape.size or out[0] != shape[0]
+  return false if shape.size == 3 and out[1] != shape[1]
   window_counted(shape[last], kernel, stride, padding, out[last])
 end
 
@@ -175,7 +178,10 @@ end
 def pool2d_shape_counts(shape: List[Int], kernel: Int, stride: Int, padding: Int) -> Bool
   out = Shapes.pool2d_output_shape(shape, kernel, stride, padding)
   return false if out.size != 4 or out[0] != shape[0] or out[1] != shape[1]
-  window_counted(shape[2], kernel, stride, padding, out[2]) and window_counted(shape[3], kernel, stride, padding, out[3])
+  (
+    window_counted(shape[2], kernel, stride, padding, out[2]) and
+    window_counted(shape[3], kernel, stride, padding, out[3])
+  )
 end
 
 ## The device that holds the element at row-major offset `i` of `shape` split along `axis` over `parts` devices: the

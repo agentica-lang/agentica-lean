@@ -142,7 +142,9 @@ negate_half witness \
 cp Agentica/Samples/Loops.lean "$law"
 
 # 7. Negate each half of each law with a precondition over ml's ShapeRules in
-#    the same temporary project, restoring the translation between them.
+#    the same temporary project, restoring the translation between them. The
+#    optional last argument is the error the hand proof must fail with (the
+#    `rfl` of the negated half, unless given).
 ml_law=$project/Agentica/Ml/Tensor/ShapeRules/Laws.lean
 negate_ml_half() {
   description=$1
@@ -151,6 +153,7 @@ negate_ml_half() {
   statement=$4
   proof_module=$5
   law=$6
+  failure=${7:-'Tactic `rfl` failed:'}
   proof_path="$(echo "$proof_module" | tr . /).lean"
   proof_path_re=$(echo "$proof_path" | sed 's/\./\\./g')
   cp Agentica/Ml/Tensor/ShapeRules/Laws.lean "$ml_law"
@@ -167,7 +170,7 @@ negate_ml_half() {
   elif output=$(cd "$project" && lake build "$proof_module" 2>&1); then
     echo "the proof of $law passed a negated $description"
     status=1
-  elif ! grep -Eq "^error: $proof_path_re:[0-9]+:[0-9]+: Tactic \`rfl\` failed:" <<<"$output"; then
+  elif ! grep -Eq "^error: $proof_path_re:[0-9]+:[0-9]+: $failure" <<<"$output"; then
     echo "expected the negated $description of $law to fail in the hand proof"
     echo "$output"
     status=1
@@ -204,6 +207,46 @@ negate_ml_half witness \
   '∃ («from» to : List AInt) (axis parts i : AInt), Agentica.Ml.Tensor.ShapeRules.Laws.split_landing_valid «from» to axis parts i = .ok false' \
   '∃ («from» to : List AInt) (axis parts i : AInt), Agentica.Ml.Tensor.ShapeRules.Laws.split_landing_valid «from» to axis parts i = .ok true' \
   Agentica.Ml.Tensor.ShapeRules.Proofs.SplitLanding split_landing_keeps_device
+negate_ml_half implication \
+  'windowed_length_counts length kernel stride padding = \.ok true' \
+  'windowed_length_counts length kernel stride padding = .ok false' \
+  'windowed_length_counts length kernel stride padding = .ok true' \
+  Agentica.Ml.Tensor.ShapeRules.Proofs.Window windowed_length_counts '.*'
+negate_ml_half witness \
+  '∃ (length kernel stride padding : AInt), Agentica\.Ml\.Tensor\.ShapeRules\.Laws\.window_valid length kernel stride padding = \.ok true' \
+  '∃ (length kernel stride padding : AInt), Agentica.Ml.Tensor.ShapeRules.Laws.window_valid length kernel stride padding = .ok false' \
+  '∃ (length kernel stride padding : AInt), Agentica.Ml.Tensor.ShapeRules.Laws.window_valid length kernel stride padding = .ok true' \
+  Agentica.Ml.Tensor.ShapeRules.Proofs.Window windowed_length_counts '.*'
+negate_ml_half implication \
+  'volume_exact shape = \.ok true' \
+  'volume_exact shape = .ok false' \
+  'volume_exact shape = .ok true' \
+  Agentica.Ml.Tensor.ShapeRules.Proofs.Volume volume_exact '.*'
+negate_ml_half witness \
+  '∃ (shape : List AInt), Agentica\.Ml\.Tensor\.ShapeRules\.Laws\.volume_fits shape = \.ok true' \
+  '∃ (shape : List AInt), Agentica.Ml.Tensor.ShapeRules.Laws.volume_fits shape = .ok false' \
+  '∃ (shape : List AInt), Agentica.Ml.Tensor.ShapeRules.Laws.volume_fits shape = .ok true' \
+  Agentica.Ml.Tensor.ShapeRules.Proofs.Volume volume_exact '.*'
+negate_ml_half implication \
+  'conv1d_shape_counts shape out_channels kernel stride padding = \.ok true' \
+  'conv1d_shape_counts shape out_channels kernel stride padding = .ok false' \
+  'conv1d_shape_counts shape out_channels kernel stride padding = .ok true' \
+  Agentica.Ml.Tensor.ShapeRules.Proofs.WindowShapes conv1d_shape_counts '.*'
+negate_ml_half witness \
+  '∃ (shape : List AInt) (out_channels kernel stride padding : AInt), Agentica\.Ml\.Tensor\.ShapeRules\.Laws\.conv1d_valid shape out_channels kernel stride padding = \.ok true' \
+  '∃ (shape : List AInt) (out_channels kernel stride padding : AInt), Agentica.Ml.Tensor.ShapeRules.Laws.conv1d_valid shape out_channels kernel stride padding = .ok false' \
+  '∃ (shape : List AInt) (out_channels kernel stride padding : AInt), Agentica.Ml.Tensor.ShapeRules.Laws.conv1d_valid shape out_channels kernel stride padding = .ok true' \
+  Agentica.Ml.Tensor.ShapeRules.Proofs.WindowShapes conv1d_shape_counts '.*'
+negate_ml_half implication \
+  'conv2d_shape_counts shape out_channels kh kw stride padding = \.ok true' \
+  'conv2d_shape_counts shape out_channels kh kw stride padding = .ok false' \
+  'conv2d_shape_counts shape out_channels kh kw stride padding = .ok true' \
+  Agentica.Ml.Tensor.ShapeRules.Proofs.WindowShapes conv2d_shape_counts '.*'
+negate_ml_half witness \
+  '∃ (shape : List AInt) (out_channels kh kw stride padding : AInt), Agentica\.Ml\.Tensor\.ShapeRules\.Laws\.conv2d_valid shape out_channels kh kw stride padding = \.ok true' \
+  '∃ (shape : List AInt) (out_channels kh kw stride padding : AInt), Agentica.Ml.Tensor.ShapeRules.Laws.conv2d_valid shape out_channels kh kw stride padding = .ok false' \
+  '∃ (shape : List AInt) (out_channels kh kw stride padding : AInt), Agentica.Ml.Tensor.ShapeRules.Laws.conv2d_valid shape out_channels kh kw stride padding = .ok true' \
+  Agentica.Ml.Tensor.ShapeRules.Proofs.WindowShapes conv2d_shape_counts '.*'
 cp Agentica/Ml/Tensor/ShapeRules/Laws.lean "$ml_law"
 
 # 8. Make the cutoff of `volume` reachable: a precondition that lets `-1`

@@ -127,18 +127,36 @@ def conv1d_shape_counts (shape : List AInt) (out_channels kernel stride padding 
     Pure.pure (Agentica.AInt.ne t2 out_channels)
   if t3 then
     return false
-  let t4 ← Agentica.List.at shape last
-  let t5 ← Agentica.List.at out last
-  Agentica.Ml.Tensor.ShapeRules.Laws.window_counted t4 kernel stride padding t5
+  let t6 ← if Agentica.AInt.eq (Agentica.List.size shape) (Agentica.AInt.ofInt 3) then do
+    let t4 ← Agentica.List.at out (Agentica.AInt.ofInt 0)
+    let t5 ← Agentica.List.at shape (Agentica.AInt.ofInt 0)
+    Pure.pure (Agentica.AInt.ne t4 t5)
+  else Pure.pure false
+  if t6 then
+    return false
+  let t7 ← Agentica.List.at shape last
+  let t8 ← Agentica.List.at out last
+  Agentica.Ml.Tensor.ShapeRules.Laws.window_counted t7 kernel stride padding t8
 
 def avg_pool1d_shape_counts (shape : List AInt) (kernel stride padding : AInt) : M Bool := do
   let out ← Agentica.Ml.Tensor.Shapes.avg_pool1d_output_shape shape kernel stride padding
   let last ← Agentica.AInt.sub (Agentica.List.size shape) (Agentica.AInt.ofInt 1)
-  if Agentica.AInt.ne (Agentica.List.size out) (Agentica.List.size shape) then
+  let t3 ← if Agentica.AInt.ne (Agentica.List.size out) (Agentica.List.size shape) then Pure.pure true else do
+    let t1 ← Agentica.List.at out (Agentica.AInt.ofInt 0)
+    let t2 ← Agentica.List.at shape (Agentica.AInt.ofInt 0)
+    Pure.pure (Agentica.AInt.ne t1 t2)
+  if t3 then
     return false
-  let t1 ← Agentica.List.at shape last
-  let t2 ← Agentica.List.at out last
-  Agentica.Ml.Tensor.ShapeRules.Laws.window_counted t1 kernel stride padding t2
+  let t6 ← if Agentica.AInt.eq (Agentica.List.size shape) (Agentica.AInt.ofInt 3) then do
+    let t4 ← Agentica.List.at out (Agentica.AInt.ofInt 1)
+    let t5 ← Agentica.List.at shape (Agentica.AInt.ofInt 1)
+    Pure.pure (Agentica.AInt.ne t4 t5)
+  else Pure.pure false
+  if t6 then
+    return false
+  let t7 ← Agentica.List.at shape last
+  let t8 ← Agentica.List.at out last
+  Agentica.Ml.Tensor.ShapeRules.Laws.window_counted t7 kernel stride padding t8
 
 def window2d_valid (shape : List AInt) (kh kw stride padding : AInt) : M Bool := do
   if Agentica.AInt.ne (Agentica.List.size shape) (Agentica.AInt.ofInt 4) then

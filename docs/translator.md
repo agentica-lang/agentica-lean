@@ -224,11 +224,12 @@ design fixes:
 - `Agentica/Ml/Tensor/Shapes.lean` is from ml's `tensor/src/shapes.agc` and
   `Agentica/Ml/Tensor/Window.lean` from `tensor/src/tensor.agc`, both at
   `ml-commit`. `check_window` and `check_window_fits` are private to
-  `tensor.agc`, so a law file cannot call them: `ml/shape_laws.agc` writes the
-  same guards as `window_valid`, and `window_valid_iff_guards` links it to the
-  translated functions. A change of the `LINE:COLUMN` of a cutoff in
-  `shapes.agc` moves the job. `scripts/ml-drift.sh` watches `shape_rules.agc`,
-  `shapes.agc` and `tensor.agc`; a change of `tensor.agc` that is not in the
-  window guards also turns it red.
+  `tensor.agc`, so a law file cannot call them: `ml/shape_laws.agc` writes
+  `window_valid`, a stricter copy of the guards (it adds `kernel >= 0` and
+  `length + 2 * padding - kernel < Int.MAX`), and `window_valid_iff_guards`
+  links it to the translated functions. A change of the `LINE:COLUMN` of a cutoff in
+  `shapes.agc` moves the job. `scripts/ml-drift.sh` watches `shape_rules.agc`
+  and `shapes.agc` whole, and from `tensor.agc` only the text of
+  `check_window` and `check_window_fits`.
 - `--check` translates again in memory and exits 1 naming each stale file. CI
   runs it with the pinned release.

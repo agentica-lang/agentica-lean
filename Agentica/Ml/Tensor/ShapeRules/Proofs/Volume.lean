@@ -15,6 +15,9 @@ what it gives:
 * `volume_not_halts`: it never halts. Its two error messages interpolate a
   `List`, which the translator does not write (`translator/main.agc` cuts
   them off), so the cutoff is the VM's `error`, never a halt;
+* `volume_fits_iff`: `volume_fits` is `ok true` exactly where no dimension is
+  negative and the product fits an `Int` (or a dimension is 0), so a
+  precondition that is too strong would not pass;
 * `volume_exact_law_holds`: the law of `ml/shape_laws.agc`, under
   `volume_fits` (no negative dimension, a product that fits an `Int`, or a
   zero dimension), `volume` is the product `offset_volume` computes, and 0
@@ -393,52 +396,117 @@ theorem offset_loop (l : _root_.List AInt) (hp : ∀ d ∈ l, 1 ≤ d.bits.toInt
     rw [ih hds x (by omega) (by rw [vx, Int.mul_assoc]; exact hm), vx, Int.mul_assoc, prod_cons]
     rfl
 
-/-- Where `volume_fits` is `.ok true`, no dimension is negative and the product fits (or a dimension is 0). -/
-theorem volume_fits_ok (l : _root_.List AInt) (h : Laws.volume_fits l = .ok true) :
-    (∀ d ∈ l, 0 ≤ d.bits.toInt) ∧ ((∃ d ∈ l, d.bits.toInt = 0) ∨ prod l ≤ 9223372036854775807) := by
-  have hnn : ∀ d ∈ l, 0 ≤ d.bits.toInt := by
-    intro d hd
-    by_cases hneg : d.bits.toInt < 0
-    · exfalso
-      obtain ⟨s', hs'⟩ := fits_loop_neg l ⟨d, hd, hneg⟩ (AInt.ofInt 9223372036854775807) false (by simp)
-      have e : forIn l ((none : Option Bool), AInt.ofInt 9223372036854775807, false) (fun d (__s : Option Bool × AInt × Bool) =>
-          if d.lt (AInt.ofInt 0) = true then pure (ForInStep.done (some false, __s.snd.fst, __s.snd.snd))
-          else
-            if d.eq (AInt.ofInt 0) = true then pure (ForInStep.yield (none, __s.snd.fst, true))
-            else do
-              let __x ← __s.snd.fst.div d
-              pure (ForInStep.yield (none, __x, __s.snd.snd))) = pure (some false, s') := hs'
-      unfold Laws.volume_fits at h
-      dsimp only at h
-      rw [e] at h
-      simp only [pure, Except.pure, Bind.bind, Except.bind] at h
-      cases h
-    · omega
-  refine ⟨hnn, ?_⟩
-  by_cases hz : ∃ d ∈ l, d.bits.toInt = 0
-  · exact Or.inl hz
-  · right
-    have hp : ∀ d ∈ l, 1 ≤ d.bits.toInt := by
+/-- The loop of `volume_fits` over nonnegative dimensions ends with no result, and its zero flag is set exactly where
+a dimension is 0. -/
+theorem fits_loop_nonneg (l : _root_.List AInt) (hn : ∀ d ∈ l, 0 ≤ d.bits.toInt) :
+    ∀ (b : AInt) (z : Bool), 0 ≤ b.bits.toInt →
+      ∃ b' z', forIn l ((none : Option Bool), b, z) fitsBody = pure (none, b', z') ∧
+        (z' = true ↔ z = true ∨ ∃ d ∈ l, d.bits.toInt = 0) := by
+  induction l with
+  | nil =>
+    intro b z hb
+    exact ⟨b, z, rfl, by simp⟩
+  | cons d ds ih =>
+    intro b z hb
+    have hd := hn d (by simp)
+    have hds : ∀ e ∈ ds, 0 ≤ e.bits.toInt := fun e he => hn e (by simp [he])
+    rw [_root_.List.forIn_cons]
+    have hlt : d.lt (AInt.ofInt 0) = false := by simp [AInt.lt]; omega
+    by_cases hz : d.bits.toInt = 0
+    · have heq : d.eq (AInt.ofInt 0) = true := by simp [AInt.eq_iff, hz]
+      obtain ⟨b', z', e, hz'⟩ := ih hds b true hb
+      refine ⟨b', z', ?_, ?_⟩
+      · simp only [fitsBody, hlt, heq, Bool.false_eq_true, ↓reduceIte, pure, Except.pure, Bind.bind, Except.bind]
+        exact e
+      · rw [hz']
+        simp [exists_eq_or_imp, hz]
+    · have heq : d.eq (AInt.ofInt 0) = false := by
+        rw [Bool.eq_false_iff]; intro hh
+        have := (AInt.eq_iff _ _).mp hh
+        simp at this; omega
+      obtain ⟨c, ec, vc⟩ := div_pos b d (by omega)
+      rw [Int.tdiv_eq_ediv_of_nonneg hb] at vc
+      have hc : 0 ≤ c.bits.toInt := by rw [vc]; exact Int.ediv_nonneg hb (by omega)
+      obtain ⟨b', z', e, hz'⟩ := ih hds c z hc
+      refine ⟨b', z', ?_, ?_⟩
+      · simp only [fitsBody, hlt, heq, Bool.false_eq_true, ↓reduceIte, ec, pure, Except.pure, Bind.bind, Except.bind]
+        exact e
+      · rw [hz']
+        simp [exists_eq_or_imp, hz]
+
+/-- `volume_fits` from the result of its loop. -/
+theorem volume_fits_of_loop (l : _root_.List AInt) (r : Option Bool × AInt × Bool)
+    (h : forIn l ((none : Option Bool), AInt.ofInt 9223372036854775807, false) fitsBody = pure r) :
+    Laws.volume_fits l = pure (match r.1 with
+      | some v => v
+      | none => if r.2.2 = true then true else AInt.ge r.2.1 (AInt.ofInt 1)) := by
+  have e : forIn l ((none : Option Bool), AInt.ofInt 9223372036854775807, false) (fun d (__s : Option Bool × AInt × Bool) =>
+      if d.lt (AInt.ofInt 0) = true then pure (ForInStep.done (some false, __s.snd.fst, __s.snd.snd))
+      else
+        if d.eq (AInt.ofInt 0) = true then pure (ForInStep.yield (none, __s.snd.fst, true))
+        else do
+          let __x ← __s.snd.fst.div d
+          pure (ForInStep.yield (none, __x, __s.snd.snd))) = pure r := h
+  unfold Laws.volume_fits
+  dsimp only
+  rw [e]
+  obtain ⟨o, b', z⟩ := r
+  cases o <;> rfl
+
+/-- `volume_fits` is `ok true` exactly where no dimension is negative and the product fits (or a dimension is 0). -/
+theorem volume_fits_iff (l : _root_.List AInt) :
+    Laws.volume_fits l = .ok true ↔
+      (∀ d ∈ l, 0 ≤ d.bits.toInt) ∧ ((∃ d ∈ l, d.bits.toInt = 0) ∨ prod l ≤ 9223372036854775807) := by
+  constructor
+  · intro h
+    have hnn : ∀ d ∈ l, 0 ≤ d.bits.toInt := by
       intro d hd
-      have := hnn d hd
-      by_cases h0 : d.bits.toInt = 0
-      · exact absurd ⟨d, hd, h0⟩ hz
+      by_cases hneg : d.bits.toInt < 0
+      · exfalso
+        obtain ⟨s', hs'⟩ := fits_loop_neg l ⟨d, hd, hneg⟩ (AInt.ofInt 9223372036854775807) false (by simp)
+        rw [volume_fits_of_loop l _ hs'] at h
+        simp [pure, Except.pure] at h
       · omega
-    obtain ⟨b', eb, hb0, hiff⟩ := fits_loop_pos l hp (AInt.ofInt 9223372036854775807) false (by simp)
-    have e : forIn l ((none : Option Bool), AInt.ofInt 9223372036854775807, false) (fun d (__s : Option Bool × AInt × Bool) =>
-        if d.lt (AInt.ofInt 0) = true then pure (ForInStep.done (some false, __s.snd.fst, __s.snd.snd))
-        else
-          if d.eq (AInt.ofInt 0) = true then pure (ForInStep.yield (none, __s.snd.fst, true))
-          else do
-            let __x ← __s.snd.fst.div d
-            pure (ForInStep.yield (none, __x, __s.snd.snd))) = pure (none, b', false) := eb
-    unfold Laws.volume_fits at h
-    dsimp only at h
-    rw [e] at h
-    simp only [pure, Except.pure, Bind.bind, Except.bind, Bool.false_eq_true, ↓reduceIte, AInt.ge, v1] at h
-    have h1 : 1 ≤ b'.bits.toInt := by simpa using h
-    have := hiff.mp h1
-    simpa using this
+    refine ⟨hnn, ?_⟩
+    by_cases hz : ∃ d ∈ l, d.bits.toInt = 0
+    · exact Or.inl hz
+    · right
+      have hp : ∀ d ∈ l, 1 ≤ d.bits.toInt := by
+        intro d hd
+        have := hnn d hd
+        by_cases h0 : d.bits.toInt = 0
+        · exact absurd ⟨d, hd, h0⟩ hz
+        · omega
+      obtain ⟨b', eb, hb0, hiff⟩ := fits_loop_pos l hp (AInt.ofInt 9223372036854775807) false (by simp)
+      rw [volume_fits_of_loop l _ eb] at h
+      simp only [pure, Except.pure, Bool.false_eq_true, ↓reduceIte, AInt.ge, v1] at h
+      have h1 : 1 ≤ b'.bits.toInt := by simpa using h
+      simpa using hiff.mp h1
+  · rintro ⟨hnn, hz | hfit⟩
+    · obtain ⟨b', z', e, hz'⟩ := fits_loop_nonneg l hnn (AInt.ofInt 9223372036854775807) false (by simp)
+      have hzt : z' = true := hz'.mpr (Or.inr hz)
+      rw [volume_fits_of_loop l _ e]
+      simp [hzt, pure, Except.pure]
+    · by_cases hz : ∃ d ∈ l, d.bits.toInt = 0
+      · obtain ⟨b', z', e, hz'⟩ := fits_loop_nonneg l hnn (AInt.ofInt 9223372036854775807) false (by simp)
+        have hzt : z' = true := hz'.mpr (Or.inr hz)
+        rw [volume_fits_of_loop l _ e]
+        simp [hzt, pure, Except.pure]
+      · have hp : ∀ d ∈ l, 1 ≤ d.bits.toInt := by
+          intro d hd
+          have := hnn d hd
+          by_cases h0 : d.bits.toInt = 0
+          · exact absurd ⟨d, hd, h0⟩ hz
+          · omega
+        obtain ⟨b', eb, hb0, hiff⟩ := fits_loop_pos l hp (AInt.ofInt 9223372036854775807) false (by simp)
+        have h1 : 1 ≤ b'.bits.toInt := hiff.mpr (by simpa using hfit)
+        rw [volume_fits_of_loop l _ eb]
+        simp only [pure, Except.pure, Bool.false_eq_true, ↓reduceIte, AInt.ge, v1]
+        simp [h1]
+
+theorem volume_fits_ok (l : _root_.List AInt) (h : Laws.volume_fits l = .ok true) :
+    (∀ d ∈ l, 0 ≤ d.bits.toInt) ∧ ((∃ d ∈ l, d.bits.toInt = 0) ∨ prod l ≤ 9223372036854775807) :=
+  (volume_fits_iff l).mp h
 
 /-- `offset_volume` of positive dimensions whose product fits is that product. -/
 theorem offset_volume_eq (l : _root_.List AInt) (hp : ∀ d ∈ l, 1 ≤ d.bits.toInt)

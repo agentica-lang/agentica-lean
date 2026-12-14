@@ -721,8 +721,6 @@ def cases : List Case := Id.run do
   for s in lawShapes do
     out := out ++ [mk "offset_volume" [showInts s]
       (showM (Agentica.Ml.Tensor.ShapeRules.Laws.offset_volume (ints s)))] ++ volumeCases s
-  for s in volumeEdgeShapes do
-    out := out ++ volumeCases s
     for ix in [[], [0], [1], [0, 0], [1, 2], [2, 3], [-1, 0], [0, -1], [0, 0, 0], [intMax],
         [intMax, intMax], [-1]] do
       out := out ++
@@ -730,6 +728,8 @@ def cases : List Case := Id.run do
           (showBoolM (Agentica.Ml.Tensor.ShapeRules.Laws.offset_valid (ints s) (ints ix))),
          mk "offset_in_range" [showInts s, showInts ix]
            (showBoolM (Agentica.Ml.Tensor.ShapeRules.Laws.offset_in_range (ints s) (ints ix)))]
+  for s in volumeEdgeShapes do
+    out := out ++ volumeCases s
   let qs : List (List Int) := [[1, 8, 4, 16], [2, 6, 3, 5], [1, 4, 2, 8], [3, 12, 2, 7], [1, 2], [], [2, 6, 3],
     [1, 8, intMax, 2], [intMin, -1, 2, 3]]
   for q in qs do

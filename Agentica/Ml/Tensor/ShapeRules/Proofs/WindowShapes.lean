@@ -254,6 +254,7 @@ theorem avg_pool1d_shape_counts_law_holds : Laws.avg_pool1d_shape_counts_law := 
     simp only [Bind.bind, Except.bind, pure, Except.pure]
     rw [at1 a b rest, at1 a ob ([] : _root_.List AInt)]
     simp only [ne_self, wb]
+    rw [at0 a [ob], at0 a (b :: rest)]
     simp
   · obtain ⟨oc, ec, cc⟩ := windowed_length_spec c k s p vc
     have wc := window_counted_ok c k s p oc vc cc
@@ -266,6 +267,7 @@ theorem avg_pool1d_shape_counts_law_holds : Laws.avg_pool1d_shape_counts_law := 
     simp only [Bind.bind, Except.bind, pure, Except.pure]
     rw [at2 a b c rest, at2 a b oc ([] : _root_.List AInt)]
     simp only [ne_self, wc]
+    rw [at0 a [b, oc], at0 a (b :: c :: rest), at1 a b [oc], at1 a b (c :: rest)]
     simp
 
 /-- The law `conv1d_shape_counts` of `ml/shape_laws.agc`, as the translator wrote it. -/
@@ -295,6 +297,7 @@ theorem conv1d_shape_counts_law_holds : Laws.conv1d_shape_counts_law := by
     simp only [ne_self, Bool.false_eq_true, ↓reduceIte, sub21, Bind.bind, Except.bind, pure, Except.pure]
     rw [at1 a oc [ow], at2 a b c rest, at2 a oc ow ([] : _root_.List AInt)]
     simp only [ne_self, wc]
+    rw [at0 a [oc, ow], at0 a (b :: c :: rest)]
     simp
 
 /-- The preconditions can hold: a `[2, 8]` input with a kernel of 3, and a `[1, 1, 8, 8]` one. -/

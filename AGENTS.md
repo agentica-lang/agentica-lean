@@ -60,8 +60,8 @@ Agentica/        the checked Lean code: Prelude/ (the model of the VM),
 ml-commit        the agentica-lang/ml commit that Agentica/Ml/ translates
 scripts/ml.sh    puts that commit in vendor/ml (not committed); run it
                  before the translator and the difftest
-scripts/ml-drift.sh  fails when shape_rules.agc, shapes.agc or tensor.agc at
-                 ml main differs from ml-commit (daily in .github/workflows/ml-drift.yml;
+scripts/ml-drift.sh  fails when shape_rules.agc, shapes.agc or the window
+                 guards of tensor.agc at ml main differ from ml-commit (daily in .github/workflows/ml-drift.yml;
                  GitHub turns the schedule off after 60 idle days)
 samples/         small .agc programs that the translator and the
                  difftest use (loops, lists and records, with laws)
