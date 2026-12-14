@@ -28,7 +28,7 @@ It writes a Lean definition for each function that a job names, and for each fun
 
 - `while`.
 - Anything else outside the subset, unless the job names its place as a cutoff (below).
-- A struct built without one of its fields (its default), a generic or private struct, a type that holds itself, and a type of another file.
+- A struct built without one of its fields (its default), a generic or private struct, a struct or enum with a named payload, a field named `mk`, a type named like a short name the translation writes (`AInt`, `M`, `Option`, ...), a type that holds itself, and a type of another file.
 - A `case` with a guard, a nested or literal pattern, an `ok` or `error` pattern, or a `case` as a value.
 - A `for` over `Bytes` or a `Set`.
 - A `for` over a range that is held in a variable.
@@ -39,12 +39,6 @@ It writes a Lean definition for each function that a job names, and for each fun
 A job can name the place of an expression the translator refuses as a cutoff of one function (`cutoffs` in `translator/main.agc`). The translation writes `Agentica.cutoff` there: an outcome that is not `.ok` and not a VM error. So no theorem passes a path that reaches it, and a proof about the function must show its guards keep the inputs away from it. The VM still runs the real expression, and the differential test does not compare a case that reaches a cutoff in Lean.
 
 An example is `volume` of ml's `shapes.agc`: the messages of a negative dimension and of a product past `Int.MAX` interpolate a `List`. Both are the VM's `error`, never a halt (`volume_not_halts`), and the law `volume_exact` keeps its precondition away from them.
-
-## What the Lean looks like
-
-- `Int` becomes `AInt`. A builtin that can halt returns `M`, which is `Except RuntimeError`, with one constructor for each diagnostic code.
-- A call is written by its full name, such as `Agentica.AInt.add`, so a Lean name cannot take its place.
-- Each step that can halt is a `←` in `do` notation, in the order that the VM runs them.
 
 ## Laws
 
@@ -67,7 +61,7 @@ def ten_div_mul_law_witness : Prop :=
   ∃ (n : AInt), Agentica.Samples.Loops.small_divisor n = .ok true
 ```
 
-- The translator refuses a law that is not a `Bool` function, is not one of the job's functions, is listed twice, or whose `NAME_law` name is already a function; and likewise a precondition that is not a `Bool` function of the job's functions over the law's parameters (same arity and types), is the law itself, is not in `laws`, or whose `NAME_law_witness` name is already a function.
+- The translator refuses a law that is not a `Bool` function of the job, is listed twice, or whose `NAME_law` name is already a function. It also refuses a precondition that is not a `Bool` function over the law's parameters (the same arity and types), that is the law itself or not in `laws`, or whose `NAME_law_witness` name is already a function.
 - The proofs are not generated: they are written by hand beside the generated file. `Agentica/Samples/Loops/Proofs/` proves the laws of `samples/loops.agc`, both halves of the preconditioned one included.
 - The differential test runs a law, and its precondition when it has one, as ordinary `Bool` functions on both sides.
 
@@ -78,4 +72,4 @@ def ten_div_mul_law_witness : Prop :=
 
 ## The full design
 
-The decisions, the Lean shape of each construct and the options that were weighed are in [docs/translator.md](https://github.com/agentica-lang/agentica-lean/blob/main/docs/translator.md) on GitHub.
+The decisions, the Lean each construct becomes, the cutoffs' rules for hand theorems and the options that were weighed are in [docs/translator.md](https://github.com/agentica-lang/agentica-lean/blob/main/docs/translator.md) on GitHub.

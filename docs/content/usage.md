@@ -18,7 +18,7 @@ scripts/check.sh
 ```
 
 - `lake build --wfail` checks every proof. `--wfail` makes a warning fail the build, so a `sorry` fails it too.
-- `scripts/check.sh` runs the checks that the build cannot do alone. It checks that every file under `Agentica/` is imported by `Agentica.lean` (so the axiom check sees it), that no file turns off the kernel check with `debug.skipKernelTC`, and that the axiom check rejects the bad proofs in `tests/AxiomFixture.lean`. Run it after the build.
+- `scripts/check.sh` runs the checks that the build cannot do alone, in numbered steps: that every file under `Agentica/` is imported by `Agentica.lean` (so the axiom check sees it), that no file turns off the kernel check with `debug.skipKernelTC`, that the builtin registrations agree, and self-tests in which planted bad proofs and bad laws must fail. Run it after the build.
 
 ## Recheck the proofs
 
@@ -28,10 +28,10 @@ scripts/recheck.sh --self-test
 ```
 
 - After the build, it runs the independent checkers that ship with the pinned toolchain. `leanchecker` replays every declaration of every `Agentica` module through Lean's kernel from the `.olean` files, which catches a declaration that reached the environment without the kernel check.
-- `leanexport` (lean4export 3.1.0) writes the environment of `Agentica`, the Lean core included, and `nanoda` 0.4.19, a kernel written apart from Lean's, checks all of it, with only the three standard axioms permitted. The script fails if nanoda checks fewer than 60000 declarations.
+- `leanexport` writes the environment of `Agentica`, the Lean core included, and `nanoda`, a kernel written apart from Lean's, checks all of it, with only the three standard axioms permitted. The script fails if nanoda checks fewer than 60000 declarations.
 - It needs about 3 minutes and 3.6 GB.
 - `--self-test` builds `tests/RecheckFixture.lean`, a false theorem added with `debug.skipKernelTC`, and requires both checkers to reject it, and nanoda to pass a true theorem of the same file (about 20 seconds). CI runs both.
-- `lean4lean` also ships with the toolchain, but it is built for a nightly of 4.35.0 and cannot read this toolchain's `.olean` files, so it is not used.
+- `lean4lean` also ships with the toolchain, but it cannot read this toolchain's `.olean` files, so it is not used.
 
 ## Fetch the pinned ml
 
@@ -52,7 +52,7 @@ agentica translator/main.agc --check
 agentica test translator
 ```
 
-- `agentica translator/main.agc` writes the generated file of each job of `translator/main.agc`, such as `Agentica/Std/Binary.lean`, `Agentica/Samples/Loops.lean`, `Agentica/Samples/Lists.lean`, `Agentica/Samples/Records.lean` and `Agentica/Ml/Tensor/ShapeRules.lean`.
+- `agentica translator/main.agc` writes the generated file of each job in `translator/main.agc`.
 - `--check` translates again in memory and exits 1 with the list of files that differ. CI runs it, so a stale file fails the build.
 - `agentica test translator` runs the translator's own tests.
 
@@ -78,4 +78,4 @@ python3 scripts/lawtest.py --self-test
 
 - The test runs every law of `translator/main.agc` on the binary, over the arguments of the same cases for the law and for its precondition. A case passes only when the law gives `true`. A halt is a failure.
 - Where the precondition is false or halts, the case is skipped and counted. A law fails when fewer than 10 cases are left; `small_divisor`, which holds at four Ints only, must hold at exactly those four (1, 2, 5 and 10). A failing case prints the law, its arguments and the VM result.
-- The script also fails with no laws, a law with fewer than 40 inputs, or a case it cannot read or that has no result. `--self-test` plants these failures, false and halting laws, and preconditions below their minimum, and CI runs both.
+- The script also fails with no laws, a law with fewer than 40 inputs (its cases and its precondition's together), or a case it cannot read or that has no result. `--self-test` plants these failures, false and halting laws, and preconditions below their minimum, and CI runs both.
