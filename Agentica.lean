@@ -57,6 +57,9 @@ import Agentica.Prelude.String.FromInt
 import Agentica.Prelude.UInt64.Bits
 import Agentica.Prelude.UInt64.ShiftRight
 import Agentica.Prelude.UInt64.ToI
+import Agentica.Samples.Lists
+import Agentica.Samples.Lists.Proofs.LengthOf
+import Agentica.Samples.Lists.Proofs.MemberAgrees
 import Agentica.Samples.Loops
 import Agentica.Samples.Loops.Proofs.SumEmptyRange
 import Agentica.Samples.Loops.Proofs.TenDivMul

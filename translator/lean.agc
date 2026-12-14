@@ -290,6 +290,11 @@ struct Gen
   namespace: String
   imports: Map[String, String]
   mutable: Set[String]
+  # In the non-empty arm of a structural recursion: the function, the place of its List parameter and the name of
+  # the tail, which a call to itself passes in place of `xs.drop(1)`.
+  recursive: String
+  tail_index: Int
+  tail_name: String
 end
 
 struct Arguments
@@ -301,6 +306,12 @@ end
 struct Function
   text: String
   modules: Set[String]
+end
+
+# A function by structural recursion: its lines and the List parameter it recurses on.
+struct Rec
+  gen: Gen
+  param: String
 end
 
 # A builtin of the prelude: its Lean name, whether it returns `M`, and its module.
@@ -343,12 +354,14 @@ def visit(
   done: List[String],
 ) -> Result[List[String]]
   return ok(done) if done.include?(name)
-  return error("#{name}: recursion (#{path.push(name).join(" -> ")}) is a later step") if path.include?(name)
+  return error("#{name}: mutual recursion (#{path.push(name).join(" -> ")}) is not translated") if path.include?(name)
   return error("#{name}: no such function with a body") if !functions.key?(name)
 
   result = done
   for callee in calls(functions[name].body, functions)
-    result = try visit(functions, callee, path.push(name), result)
+    if callee != name
+      result = try visit(functions, callee, path.push(name), result)
+    end
   end
   ok(result.push(name))
 end
@@ -384,6 +397,9 @@ def function_text(
     namespace: namespace,
     imports: imports,
     mutable: Set.new(rebound(body.body)),
+    recursive: "",
+    tail_index: 0,
+    tail_name: "",
   )
 
   for p in body.params
@@ -392,16 +408,139 @@ def function_text(
     end
   end
 
-  gen = try block(functions, start, body.body, true)
-  if !gen.terminal
-    return error("#{body.name}: a path ends without a value") if !(result == "Unit")
-
-    gen = emit(gen, "Pure.pure ()")
-  end
   head = "def #{ident(body.linked)}#{params} : M #{wrap(result)} :="
+  if calls(body.body, functions).include?(body.linked)
+    rec = try structural(functions, start, body, result)
+    text = "#{head} do\n#{rec.gen.lines.join("\n")}\ntermination_by structural #{ident(rec.param)}"
+    return ok(Function(text: text, modules: rec.gen.modules))
+  end
+
+  gen = try ends(try block(functions, start, body.body, true), body, result)
   one = gen.lines.size == 1 and simple?(gen.lines[0])
   text = choose(one, "#{head}\n#{gen.lines.join("\n")}", "#{head} do\n#{gen.lines.join("\n")}")
   ok(Function(text: text, modules: gen.modules))
+end
+
+# A path that does not return ends a `Void` function with `pure ()`.
+def ends(gen: Gen, body: Analysis.Body, result: String) -> Result[Gen]
+  return ok(gen) if gen.terminal
+  return error("#{body.name}: a path ends without a value") if !(result == "Unit")
+
+  ok(emit(gen, "Pure.pure ()"))
+end
+
+# A recursive function, as Lean's structural recursion on a `List` parameter `xs`: the body starts with
+# `return ... if xs.empty?` (or `xs.size == 0`), or is one `if xs.empty? ... else ... end`, and every call of the
+# function to itself is outside that branch and outside a block, with `xs.drop(1)` in place of `xs`. It is written as
+# a `match` on `xs`: the empty branch for `[]`, the rest for `_ :: tail`, with `tail` in place of `xs.drop(1)`, which
+# on a list that is not empty is its tail: agentica's `List.drop` (`builtin_list_drop`, `vm/builtins.c`) halts only
+# on a negative count, and a count of 1 below the length keeps the items from the second on. `termination_by
+# structural` makes Lean check that the Lean function ends; on the VM a call that is not in tail position still
+# halts with `RUNTIME-STACK-OVERFLOW` past `AGC_MAX_DEPTH` (10000) levels, which the model does not show.
+def structural(functions: Map[String, Analysis.Body], start: Gen, body: Analysis.Body, result: String) -> Result[Rec]
+  name = body.name
+  return error(not_tail(name, "")) if body.body.empty? or body.body[0].kind != "if"
+
+  first = body.body[0]
+  branch = first.children[0]
+  return error(not_tail(name, "")) if branch.kind != "branch"
+
+  param = empty_test(branch.children[0])
+  found = (0...body.params.size).to_a.select { |k| body.params[k].name == param }
+  return error(not_tail(name, "")) if param == "" or found.empty?
+
+  index = found[0]
+  shape = not_tail(name, param)
+  return error(shape) if body.params[index].type.name != "List"
+  if start.mutable.include?(param)
+    return error("#{name}: its list #{param} gets a new value, so a call to itself is not on its tail")
+  end
+
+  empty_nodes = branch.children[1].children
+  rest_nodes: List[Analysis.Node] = []
+  if first.children.size == 1
+    rest_nodes = body.body.drop(1)
+  elsif first.children.size == 2 and first.children[1].kind == "block" and body.body.size == 1
+    rest_nodes = first.children[1].children
+  else
+    return error(shape)
+  end
+  return error("#{name}: calls itself where #{param} is empty") if calls(empty_nodes, functions).include?(body.linked)
+
+  params = body.params.map { |p| p.name }
+  try tail_calls(body.linked, name, params, index, rest_nodes)
+  g = emit(emit(start, "match #{ident(param)} with"), "| [] =>")
+  empty_gen = try block(functions, g.with(indent: start.indent + 2), empty_nodes, true)
+  return error("#{name}: the branch where #{param} is empty must return") if !empty_gen.terminal
+
+  tail = fresh(empty_gen)
+  g = emit(tail.gen.with(indent: start.indent), "| _ :: #{tail.text} =>")
+  arm = g.with(indent: start.indent + 2, recursive: body.linked, tail_index: index, tail_name: tail.text)
+  rest_gen = try ends(try block(functions, arm, rest_nodes, true), body, result)
+  ok(Rec(gen: rest_gen.with(recursive: "", indent: start.indent), param: param))
+end
+
+# The refusal of a recursion that is not on the tail of a list, naming the list when the body tests one.
+def not_tail(name: String, param: String) -> String
+  here = choose(param == "", "", " (here: #{param})")
+  (
+    "#{name}: recursion is translated only on the tail of a List parameter xs#{here}: the body starts with " +
+    "`return ... if xs.empty?` or is `if xs.empty? ... else ... end`, and each call to itself passes xs.drop(1)"
+  )
+end
+
+# The parameter that `node` tests for empty: `xs.empty?` or `xs.size == 0`; "" for any other condition.
+def empty_test(node: Analysis.Node) -> String
+  if node.kind == "call" and node.target == "List.empty?" and node.children[0].kind == "local"
+    return node.children[0].text
+  end
+  return "" if node.kind != "op" or node.text != "==" or node.children[1].kind != "int" or node.children[1].text != "0"
+
+  size = node.children[0]
+  return "" if size.kind != "call" or size.target != "List.size" or size.children[0].kind != "local"
+
+  size.children[0].text
+end
+
+# Each call of `linked` to itself in `nodes` passes `xs.drop(1)` for its parameter `index`, and none is in a block.
+def tail_calls(
+  linked: String,
+  name: String,
+  params: List[String],
+  index: Int,
+  nodes: List[Analysis.Node],
+) -> Result[Void]
+  for node in nodes
+    if node.kind == "lambda" and calls_itself(node.children, linked)
+      return error("#{name}: calls itself inside a block, which is not translated")
+    end
+    if node.kind == "call" and node.target == linked
+      a = tail_argument(node, params, index)
+      dropped = a.kind == "call" and a.target == "List.drop" and a.children[0].kind == "local"
+      one = (
+        dropped and
+        a.children[0].text == params[index] and
+        a.children[1].kind == "int" and
+        a.children[1].text == "1"
+      )
+
+      return error("#{name}: calls itself without #{params[index]}.drop(1) in place of #{params[index]}") if !one
+    end
+    try tail_calls(linked, name, params, index, node.children)
+  end
+  ok()
+end
+
+def calls_itself(nodes: List[Analysis.Node], linked: String) -> Bool
+  nodes.any? { |node| (node.kind == "call" and node.target == linked) or calls_itself(node.children, linked) }
+end
+
+# The argument of a call for the parameter `index`: by position, or the `named` argument of that parameter.
+def tail_argument(node: Analysis.Node, params: List[String], index: Int) -> Analysis.Node
+  for child in node.children
+    return child.children[0] if child.kind == "named" and child.text == params[index]
+  end
+  node.children[index]
 end
 
 def reasons(body: Analysis.Body) -> String = body.impure.map { |r| "#{r.effect} in #{r.call}" }.join(", ")
@@ -791,7 +930,8 @@ def parts(functions: Map[String, Analysis.Body], gen: Gen, node: Analysis.Node, 
     "error" -> error_call(functions, gen, node, top)
     _ ->
       if functions.key?(node.target)
-        a = try arguments(functions, gen, node, functions[node.target].params.map { |p| p.name })
+        params = functions[node.target].params.map { |p| p.name }
+        a = try arguments(functions, gen, node, params)
         text = (["#{gen.namespace}.#{ident(node.target)}"] + a.texts).join(" ")
         return ok(Parts(gen: a.gen, text: text, atom: a.texts.empty?, halts: true, hoisted: a.hoisted))
       end
@@ -857,6 +997,11 @@ def arguments(
 
       place = found[0]
       value = child.children[0]
+    end
+    # A call to itself in a structural recursion passes the tail in place of `xs.drop(1)`.
+    if node.kind == "call" and node.target == g.recursive and place == g.tail_index
+      texts = texts.put(place, g.tail_name)
+      next
     end
     t = try expr(functions, g, value, false)
     g = t.gen

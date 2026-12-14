@@ -11,6 +11,7 @@
 # its own `call_` function, so a halt is a result only when its stack reaches
 # one of them (scripts/difftest.py checks).
 import Binary from "std/binary"
+import Lists from "../samples/lists"
 import Loops from "../samples/loops"
 import Reference from "../vendor/ml/tensor/src/reference"
 import ShapeRules from "../vendor/ml/tensor/src/shape_rules"
@@ -188,6 +189,12 @@ def call_unique_reversed(xs: List[Int]) -> String = "list #{ints_text(Loops.uniq
 
 def call_bump(xs: List[Int], i: Int) -> String = "list #{ints_text(Loops.bump(xs, i))}"
 
+def call_member(xs: List[Int], v: Int) -> String = "bool #{Lists.member(xs, v)}"
+
+def call_length_of(xs: List[Int]) -> String = "int #{Lists.length_of(xs)}"
+
+def call_member_agrees(xs: List[Int], v: Int) -> String = "bool #{Lists.member_agrees(xs, v)}"
+
 def call_frame(payload: Bytes) -> String = result_bytes_text(Binary.frame(payload))
 
 def call_length(data: Bytes) -> String = "int #{data.size}"
@@ -268,7 +275,7 @@ end
 # list for `list_plus`.
 def run_ints_case(name: String, args: List[String]) -> String
   count = 2
-  if ["list_size", "list_reverse", "prefix_sums", "unique_reversed", "twice"].include?(name)
+  if ["list_size", "list_reverse", "prefix_sums", "unique_reversed", "twice", "length_of"].include?(name)
     count = 1
   elsif name == "list_set"
     count = 3
@@ -300,6 +307,9 @@ def run_ints_case(name: String, args: List[String]) -> String
     "unique_reversed" -> call_unique_reversed(xs)
     "bump" -> call_bump(xs, ints[0])
     "twice" -> call_twice(xs)
+    "member" -> call_member(xs, ints[0])
+    "length_of" -> call_length_of(xs)
+    "member_agrees" -> call_member_agrees(xs, ints[0])
     _ -> "harness bad case: #{name}"
   end
 end
@@ -637,7 +647,7 @@ end
 def run_case(name: String, args: List[String]) -> String
   return run_shape_case(name, args) if SHAPE_ARGS.key?(name)
   return run_list_case(name, args) if name == "from_list" or name == "unwrap" or name == "plus"
-  list_loops = ["prefix_sums", "index_of", "unique_reversed", "bump", "twice"]
+  list_loops = ["prefix_sums", "index_of", "unique_reversed", "bump", "twice", "member", "length_of", "member_agrees"]
   return run_ints_case(name, args) if name.start_with?("list_") or list_loops.include?(name)
   return "harness bad case: #{name} with #{args.size} arguments" if arity(name) < 0 or args.size != arity(name)
   ints: List[Int] = []

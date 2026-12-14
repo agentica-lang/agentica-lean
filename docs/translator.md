@@ -136,13 +136,24 @@ all of it.
   `Analysis.bodies` gives them in. A named argument is a `named` node with the
   parameter name, so the translator binds it first and passes it in the place
   of its parameter.
-- **Recursion (step 1).** A recursive function becomes a Lean `def`. If Lean
-  cannot prove that it ends, the build fails, and the function stays out of
-  the translation until a later step adds termination hints. In practice
-  step 1 accepts almost no recursion over `Int`: Lean finds no structural
-  measure on `AInt` and needs `termination_by`. A `def` by well-founded
-  recursion is irreducible, so a golden over it needs `decide +kernel` or
-  `unseal`, not `rfl`. `partial` is not used: it gives nothing to prove.
+- **Recursion.** Only structural recursion on a `List` parameter `xs` is
+  translated. The body starts with `return ... if xs.empty?` (or
+  `xs.size == 0`), or is one `if xs.empty? ... else ... end`; the empty
+  branch returns and does not call the function; `xs` gets no new value; and
+  each call of the function to itself passes `xs.drop(1)` for `xs` and is not
+  inside a block. The function becomes a `match xs with | [] => ... |
+  _ :: tail => ...` that passes `tail` in place of `xs.drop(1)` (on a list
+  that is not empty that is its tail, and it never halts), ended by
+  `termination_by structural xs`, so Lean checks that the Lean function ends
+  with no measure and no proof from us (`samples/lists.agc`). `List.drop`
+  halts only on a negative count (`builtin_list_drop`, `vm/builtins.c`), so
+  `xs.drop(1)` of a list that is not empty is its tail. The model does not
+  see the VM's call depth: a self-call that is not the last step halts with
+  `RUNTIME-STACK-OVERFLOW` after about 10000 levels (`AGC_MAX_DEPTH`), so a
+  theorem about such a function holds for the lists the VM can reach.
+  Any other recursion, recursion through a block and mutual recursion are
+  refused with the function's name.
+  `partial` is not used: it gives nothing to prove.
 - **Loops.** A `for` over a `List` or a range is a Lean `for ... in ... do`,
   with no fuel: each loop has an end. `a...b` and `a..b` are
   `Agentica.Range.exclusive` and `Agentica.Range.inclusive`
