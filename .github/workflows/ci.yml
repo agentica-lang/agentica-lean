@@ -116,8 +116,10 @@ jobs:
           REQUIRE_AGENTICA: "1"
         run: python3 scripts/lawtest.py
 
-      # Planted broken inputs (no laws, a law without cases, a false law, a
-      # vacuous precondition): each must make the test fail.
+      # Planted broken inputs (no laws, a law without cases, an unreadable
+      # case, a false law, a law that halts without its precondition or under
+      # one true everywhere, a vacuous precondition, and preconditions that
+      # hold in one case too few: 3 of 4, 9 of 10): each must fail.
       - name: Self-test of the property test
         env:
           REQUIRE_AGENTICA: "1"

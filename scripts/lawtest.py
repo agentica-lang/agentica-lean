@@ -7,7 +7,8 @@ exe diffcases`: the edges and the random cases of its fixed seeds) of the law
 and of its precondition. `diff/run.agc` runs them. A case passes only when the
 law gives `bool true`; a halt is a failure, as in the proofs. Where the
 precondition is not `bool true` the case is skipped, and a law fails when fewer
-than MIN_HOLDING cases (FEW_HOLDING for a few) are left.
+than MIN_HOLDING cases are left (for a precondition in DOMAIN, other than
+exactly its domain).
 
 The binary is `$AGENTICA`, or `agentica` on PATH, as in scripts/difftest.py.
 
@@ -36,8 +37,10 @@ HarnessError = difftest.HarnessError
 MIN_CASES = difftest.MIN_CASES
 # Each law with a precondition needs this many inputs where it holds.
 MIN_HOLDING = 10
-# `small_divisor` holds at four Ints only (1, 2, 5, 10); the cases have all four.
-FEW_HOLDING = {"ten_div_mul": 4}
+# Preconditions that hold at fewer inputs than MIN_HOLDING, with the exact size
+# of that domain: `small_divisor` holds at 1, 2, 5 and 10 only. The cases must
+# hold at exactly that many, so a lost input or a changed precondition fails.
+DOMAIN = {"small_divisor": 4}
 
 
 def read_laws(source: str) -> dict[str, str | None]:
@@ -87,15 +90,22 @@ def run(agentica: str, laws: dict[str, str | None], text: str) -> list[str]:
         actual = difftest.run_vm(agentica, path, len(rows))
     failures: list[str] = []
     held = {law: 0 for law in laws}
-    skipped = {law: 0 for law in laws}
-    holds = True
+    # Where the precondition gives false, and where it halts.
+    false = {law: 0 for law in laws}
+    halted = {law: 0 for law in laws}
+    pre_result = ""
     for k, (fn, a, is_pre) in enumerate(rows):
-        got = actual.get(k, "<no result>")
+        if k not in actual:
+            raise HarnessError(f"no result for case {k}: {fn}({a})")
+        got = actual[k]
         if is_pre:
-            holds = got == "bool true"
+            pre_result = got
             continue
-        if laws[fn] is not None and not holds:
-            skipped[fn] += 1
+        if laws[fn] is not None and pre_result != "bool true":
+            if pre_result.startswith("halt "):
+                halted[fn] += 1
+            else:
+                false[fn] += 1
             continue
         held[fn] += 1
         if got != "bool true":
@@ -104,10 +114,13 @@ def run(agentica: str, laws: dict[str, str | None], text: str) -> list[str]:
     for law, pre in laws.items():
         line = f"lawtest: {law}: {held[law]} cases"
         if pre:
-            line += f", {skipped[law]} skipped where {pre} is not true"
-            need = FEW_HOLDING.get(law, MIN_HOLDING)
+            line += f"; skipped: {false[law]} where {pre} is false, {halted[law]} where it halts"
+            need = DOMAIN.get(pre, MIN_HOLDING)
             if held[law] < need:
                 raise HarnessError(f"law {law}: {pre} holds in {held[law]} cases (< {need})")
+            if pre in DOMAIN and held[law] > need:
+                raise HarnessError(f"law {law}: {pre} holds in {held[law]} cases, "
+                                   f"more than its domain of {need}")
         print(line)
     print(f"lawtest: {len(laws)} laws, {len(failures)} failing cases")
     return failures
@@ -119,6 +132,14 @@ def self_test(agentica: str, laws: dict[str, str | None], text: str) -> int:
 
     def without(drop) -> str:
         return "".join(line for line in lines if not drop(line.split("\t")))
+
+    def holding_cut(pre: str, law: str, keep: int) -> str:
+        # The inputs where `pre` holds (its Lean result in the cases), all
+        # but the first `keep` of them dropped from the rows of `pre` and `law`.
+        holding = list(dict.fromkeys(f[2] for f in (line.split("\t") for line in lines)
+                                     if f[1] == pre and f[3].rstrip("\n") == "bool true"))
+        dropped = set(holding[keep:])
+        return without(lambda f: f[1] in (pre, law) and f[2] in dropped)
 
     divisors = {"1", "2", "5", "10"}
     planted = [
@@ -132,6 +153,14 @@ def self_test(agentica: str, laws: dict[str, str | None], text: str) -> int:
         ("a vacuous precondition", {"ten_div_mul": "small_divisor"},
          without(lambda f: f[1] in ("ten_div_mul", "small_divisor") and f[2] in divisors),
          "law ten_div_mul: small_divisor holds in 0 cases"),
+        ("a precondition true everywhere over a law that halts",
+         {"ten_div_mul": "sum_empty_range"}, text, "halt RUNTIME-DIVISION-BY-ZERO"),
+        ("a precondition domain missing 10", {"ten_div_mul": "small_divisor"},
+         without(lambda f: f[1] in ("ten_div_mul", "small_divisor") and f[2] == "10"),
+         "law ten_div_mul: small_divisor holds in 3 cases (< 4)"),
+        ("a precondition that holds in 9 cases", {"offset_in_range": "offset_valid"},
+         holding_cut("offset_valid", "offset_in_range", 9),
+         "law offset_in_range: offset_valid holds in 9 cases (< 10)"),
     ]
     bad = 0
     # `reason` is the harness error, or the VM result of a failing case.
