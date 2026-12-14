@@ -184,6 +184,24 @@ all of it.
   A parameter that gets a new value starts with `let mut p := p`. `while`, a
   `for` over `Bytes` or a `Set`, and a `for` over a `Range` held in a
   variable are refused.
+- **Cutoffs.** A job may name, per function, the places (`LINE:COLUMN`) of
+  expressions the translator cannot write (`cutoffs` in
+  `translator/main.agc`). Each becomes `Agentica.cutoff`
+  (`Agentica/Prelude/Cutoff.lean`), the outcome `.error .cutoff`: not a VM
+  code (its code is `CUTOFF`), not `sorry` and not an axiom. A law is
+  `.ok true` and every other theorem names its outcome, so none passes a path
+  that reaches a cutoff: a proof about the function shows its guards keep the
+  inputs it speaks of away from it. A cutoff on an expression the translator
+  can write, or one that matches no expression, is refused. Nothing about the
+  cut expression is trusted: the VM still runs it, and `scripts/difftest.py`
+  does not compare a case whose Lean result is a cutoff (only in the
+  functions of `CUTOFF_FUNCTIONS`; one anywhere else is a harness error).
+  `volume` of ml's `torch_shapes.agc` has one, in the message of a negative
+  dimension, which interpolates a `List`; `volume_matches` of
+  `ml/shape_laws.agc` proves it unreached under its precondition
+  (`Agentica/Ml/Tensor/ShapeRules/Proofs/Volume.lean`), and `scripts/check.sh`
+  checks that a precondition which lets a negative dimension through breaks
+  that proof.
 - **Not modelled.** The stack depth (`RUNTIME-STACK-OVERFLOW`), the step
   limit (`RUNTIME-STEP-LIMIT`, `--max-steps`) and memory. A theorem may give
   a value where the VM runs out of them.

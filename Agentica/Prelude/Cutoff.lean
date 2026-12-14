@@ -1,0 +1,33 @@
+import Agentica.Prelude.RuntimeError
+
+/-!
+# Cutoffs
+
+A job of the translator can name an expression it cannot write (a call of a
+builtin the prelude does not model, an interpolation of a `List`, ...) as a
+cutoff (`cutoffs` in `translator/main.agc`). The translation writes
+`Agentica.cutoff` there: the outcome `.error .cutoff`, which is no VM code.
+
+So a cutoff is never trusted. A law is `.ok true`, and every other theorem
+names its outcome, so a proof about a function with a cutoff must show that
+the path to it is not taken for the inputs it speaks of. The VM still runs
+the real expression: the differential test does not compare a case whose
+Lean result is a cutoff (`scripts/difftest.py`).
+-/
+
+namespace Agentica
+
+/-- The value of an expression the translation leaves out. -/
+def cutoff {α : Type} : M α := .error .cutoff
+
+/-- A cutoff is never `.ok`. -/
+theorem cutoff_ne_ok {α : Type} (a : α) : (cutoff : M α) ≠ .ok a := by
+  simp [cutoff]
+
+/-- A cutoff is no VM halt. -/
+theorem cutoff_ne_halt {α : Type} (e : RuntimeError) (h : e ≠ .cutoff) :
+    (cutoff : M α) ≠ .error e := by
+  simp [cutoff]
+  exact fun h' => h h'.symm
+
+end Agentica

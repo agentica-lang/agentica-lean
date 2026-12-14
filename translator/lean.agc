@@ -13,7 +13,10 @@ import Analysis from "std/analysis"
 ## be called that either. `imports` maps a file the source imports to the Lean namespace (also its module) of an
 ## already translated module: a call to a function of that file is written by its full name there, and the
 ## function is not written again. A named argument to such a call is refused, because the job's file does not
-## carry the callee's parameter names.
+## carry the callee's parameter names. `cutoffs` maps a function to the places (`LINE:COLUMN`) of expressions the
+## translator cannot write, each written as `Agentica.cutoff` instead (`docs/translator.md`): an outcome no theorem
+## can pass, so a proof about the function must show the path never gets there. A cutoff on an expression the
+## translator can write, or one that matches no expression, is refused.
 struct Job
   source: String
   roots: List[String]
@@ -22,6 +25,7 @@ struct Job
   laws: List[String] = []
   requires: Map[String, String] = {}
   imports: Map[String, String] = {}
+  cutoffs: Map[String, List[String]] = {}
 end
 
 ## Translates `job` from `found`, the answer of `Analysis.bodies` for `job.source`, and `outline`, the answer of
@@ -45,6 +49,9 @@ def translate(job: Job, found: Analysis.Bodies, outline: Analysis.Outline) -> Re
   functions = found.functions.reduce({}) do |m: Map[String, Analysis.Body], f| m.put(f.linked, f) end
   order = try ordered(functions, job.roots)
   laws = try law_texts(job, functions)
+  for name in job.cutoffs.keys
+    return error("#{name}: has cutoffs but is not translated") if !order.include?(name)
+  end
   decls = outline.items.reduce({}) do |m: Map[String, Analysis.Item], item|
     choose(item.kind == "struct" or item.kind == "enum", m.put(item.name, item), m)
   end
@@ -54,7 +61,8 @@ def translate(job: Job, found: Analysis.Bodies, outline: Analysis.Outline) -> Re
   defs = types.texts
   for name in order
     body = functions[name]
-    case function_text(functions, body, job.namespace, prefixes, types.fields)
+    cut = job.cutoffs.get(name).unwrap_or([])
+    case function_text(functions, body, job.namespace, prefixes, types.fields, cut)
       ok(out) ->
         defs = defs.push(out.text)
         modules = modules.union(out.modules)
@@ -238,6 +246,8 @@ BUILTINS = {
 }
 LIST_AT = Builtin(lean: "Agentica.List.at", halts: true, module: LIST)
 LIST_PLUS = Builtin(lean: "Agentica.List.plus", halts: false, module: "Agentica.Prelude.List.Plus")
+# The mark of a written cutoff in `Gen.modules`, before its place.
+CUT = "cutoff "
 # The short names the translation writes, which a struct or enum of the file must not take: a type named `AInt` would
 # stand for the prelude's in every signature after it.
 RESERVED_TYPES = Set.new([
@@ -316,6 +326,9 @@ struct Gen
   tail_name: String
   # The field names of each struct the functions use, to check that a construction writes every one.
   fields: Map[String, List[String]]
+  # The places of the function's cutoffs. A cutoff written is recorded in `modules` as `CUT` and its place, as the
+  # modules reach the end of the function through every branch.
+  cutoffs: Set[String]
 end
 
 # The structs and enums the functions use, each after the types it holds: their Lean texts, the field names of each
@@ -418,6 +431,7 @@ def function_text(
   namespace: String,
   imports: Map[String, String],
   fields: Map[String, List[String]],
+  cutoffs: List[String],
 ) -> Result[Function]
   return error("#{body.name}: not pure (#{reasons(body)})") if !body.pure
   return error("#{body.name}: generic functions are a later step") if !body.generics.empty?
@@ -439,6 +453,7 @@ def function_text(
     tail_index: 0,
     tail_name: "",
     fields: fields,
+    cutoffs: Set.new(cutoffs),
   )
 
   for p in body.params
@@ -451,13 +466,13 @@ def function_text(
   if calls(body.body, functions).include?(body.linked)
     rec = try structural(functions, start, body, result)
     text = "#{head} do\n#{rec.gen.lines.join("\n")}\ntermination_by structural #{ident(rec.param)}"
-    return ok(Function(text: text, modules: rec.gen.modules))
+    return ok(Function(text: text, modules: try cut_modules(rec.gen.modules, cutoffs)))
   end
 
   gen = try ends(try block(functions, start, body.body, true), body, result)
   one = gen.lines.size == 1 and simple?(gen.lines[0])
   text = choose(one, "#{head}\n#{gen.lines.join("\n")}", "#{head} do\n#{gen.lines.join("\n")}")
-  ok(Function(text: text, modules: gen.modules))
+  ok(Function(text: text, modules: try cut_modules(gen.modules, cutoffs)))
 end
 
 # A path that does not return ends a `Void` function with `pure ()`.
@@ -859,6 +874,10 @@ end
 
 # A call or an operator, not yet bound, or any other expression as a term.
 def value(functions: Map[String, Analysis.Body], gen: Gen, node: Analysis.Node) -> Result[Parts]
+  if gen.cutoffs.include?(place(node))
+    t = try cutoff(functions, gen, node)
+    return ok(Parts(gen: t.gen, text: t.text, atom: true, halts: false, hoisted: true))
+  end
   routed = node.kind == "call" or node.kind == "op" or node.kind == "neg" or node.kind == "index"
   return parts(functions, gen, node, true) if routed
 
@@ -869,6 +888,8 @@ end
 # An expression as a term. A call that returns `M` is bound to a fresh name first (`let t ← ...`), and so is a call
 # below the top of a statement whose arguments needed lines of their own (`let t := ...`).
 def expr(functions: Map[String, Analysis.Body], gen: Gen, node: Analysis.Node, top: Bool) -> Result[LeanTerm]
+  return cutoff(functions, gen, node) if gen.cutoffs.include?(place(node))
+
   case node.kind
     "int" -> int_term(gen, node)
     "string" -> ok(LeanTerm(gen: gen, text: lean_string(node.text), atom: true, hoisted: false))
@@ -1398,4 +1419,30 @@ end
 
 def reads(nodes: List[Analysis.Node], name: String) -> Bool
   nodes.any? { |node| (node.kind == "local" and node.text == name) or reads(node.children, name) }
+end
+
+def place(node: Analysis.Node) -> String = "#{node.range.start.line}:#{node.range.start.column}"
+
+# The expression at a cutoff: `Agentica.cutoff` of its type, bound like a call that can halt. It must be one the
+# translator refuses, so a cutoff never stands in for code it could write.
+def cutoff(functions: Map[String, Analysis.Body], gen: Gen, node: Analysis.Node) -> Result[LeanTerm]
+  at = place(node)
+  plain = gen.with(cutoffs: gen.cutoffs.delete(at))
+  case expr(functions, plain, node, false)
+    ok(_) -> return error("the cutoff at #{at}: the translator writes this #{node.kind}, so it needs no cutoff")
+    error(_) -> nil
+  end
+  type = try lean_type(node.type, "the cutoff at #{at}")
+  name = fresh(gen)
+  g = emit(name.gen, "let #{name.text} ← (Agentica.cutoff : M #{wrap(type)})")
+  modules = g.modules.add("Agentica.Prelude.Cutoff").add(CUT + at)
+  ok(name.with(gen: g.with(modules: modules)))
+end
+
+# The prelude modules of a function, after checking that each of its cutoffs was written once it is done.
+def cut_modules(modules: Set[String], cutoffs: List[String]) -> Result[Set[String]]
+  for at in cutoffs
+    return error("the cutoff at #{at} matches no expression") if !modules.include?(CUT + at)
+  end
+  ok(Set.new(modules.to_a.select { |m| !m.start_with?(CUT) }))
 end

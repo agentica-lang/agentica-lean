@@ -1,6 +1,17 @@
 import Analysis from "std/analysis"
 import Lean from "lean"
 
+CUT_SOURCE = <<~AGC
+  def total(shape: List[Int]) -> Result[Int]
+    sum = 0
+    for d in shape
+      return error("negative in \#{shape}") if d < 0
+      sum = sum + d
+    end
+    ok(sum)
+  end
+AGC
+
 def test_writes_branches_and_short_circuits() -> Result[Void]
   source = <<~AGC
     def pick(at: Int, flag: Bool) -> Result[Int]
@@ -1272,4 +1283,58 @@ def test_escapes_lean_sorts_and_refuses_a_field_named_mk() -> Result[Void]
     def made(m: Made) -> Int = m.mk
   AGC
   refused(maker, ["made"], "made: the struct Made: a field named mk is the name of its Lean constructor")
+end
+
+def test_writes_a_cutoff_where_the_job_names_one() -> Result[Void]
+  text = try translate_cutoffs(CUT_SOURCE, {"total": ["4:18"]})
+  Test.eq(
+    body(text),
+    <<~LEAN,
+    def total (shape : List AInt) : M (Result AInt) := do
+      let mut sum := (Agentica.AInt.ofInt 0)
+      for d in shape do
+        if Agentica.AInt.lt d (Agentica.AInt.ofInt 0) then
+          let t1 ← (Agentica.cutoff : M String)
+          return .error { message := t1 }
+        sum ← Agentica.AInt.add sum d
+      return .ok sum
+  LEAN
+  )
+end
+
+def test_refuses_a_cutoff_without_a_job_entry() -> Result[Void]
+  refused(CUT_SOURCE, ["total"], "total: line 4:33: an interpolation of List is a later step")
+end
+
+def test_refuses_a_cutoff_on_an_expression_it_writes() -> Result[Void]
+  case translate_cutoffs(CUT_SOURCE, {"total": ["4:18", "5:11"]})
+    ok(text) -> error("translated:\n#{text}")
+    error(e) -> Test.assert(e.message.include?("total: the cutoff at 5:11: the translator writes this op"), e.message)
+  end
+end
+
+def test_refuses_a_cutoff_that_matches_nothing() -> Result[Void]
+  case translate_cutoffs(CUT_SOURCE, {"total": ["4:18", "9:1"]})
+    ok(text) -> error("translated:\n#{text}")
+    error(e) -> Test.assert(e.message.include?("total: the cutoff at 9:1 matches no expression"), e.message)
+  end
+end
+
+def test_refuses_a_cutoff_of_a_function_it_does_not_translate() -> Result[Void]
+  case translate_cutoffs(CUT_SOURCE, {"total": ["4:18"], "other": ["1:1"]})
+    ok(text) -> error("translated:\n#{text}")
+    error(e) -> Test.assert(e.message.include?("other: has cutoffs but is not translated"), e.message)
+  end
+end
+
+def translate_cutoffs(source: String, cutoffs: Map[String, List[String]]) -> Result[String]
+  path = "translator_fixture.agc"
+  session = Analysis.workspace()
+    |> Analysis.open()
+    |> Analysis.update(path, source)
+
+  found = try Analysis.bodies(session, path)
+  outline = try Analysis.outline(session, path)
+  job = Lean.Job(source: path, roots: ["total"], path: "Out.lean", namespace: "Agentica.Out", cutoffs: cutoffs)
+  Lean.translate(job, found, outline)
 end

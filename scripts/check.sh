@@ -196,6 +196,31 @@ negate_ml_half witness \
   Agentica.Ml.Tensor.ShapeRules.Proofs.OffsetRange offset_in_range
 cp Agentica/Ml/Tensor/ShapeRules/Laws.lean "$ml_law"
 
+# 8. Make the cutoff of `volume` reachable: a precondition that lets `-1`
+#    through (`d < -1` in place of `d < 0`) holds at `[-1, -1]`, where `volume`
+#    reaches its cutoff. The translation must still build, and the proof of
+#    `volume_matches` must fail.
+cutoff_guard='Agentica.AInt.lt d (Agentica.AInt.ofInt 0)'
+if [ "$(grep -cF "$cutoff_guard" "$ml_law")" != 1 ]; then
+  echo "the guard $cutoff_guard is not once in $ml_law"
+  status=1
+else
+  sed -i 's/Agentica\.AInt\.lt d (Agentica\.AInt\.ofInt 0)/Agentica.AInt.lt d (Agentica.AInt.ofInt (-1))/' "$ml_law"
+  if ! output=$(cd "$project" && lake build Agentica.Ml.Tensor.ShapeRules.Laws 2>&1); then
+    echo "the translation with a reachable cutoff did not build"
+    echo "$output"
+    status=1
+  elif output=$(cd "$project" && lake build Agentica.Ml.Tensor.ShapeRules.Proofs.Volume 2>&1); then
+    echo "the proof of volume_matches passed with a reachable cutoff"
+    status=1
+  elif ! grep -Eq '^error: Agentica/Ml/Tensor/ShapeRules/Proofs/Volume\.lean:[0-9]+:[0-9]+:' <<<"$output"; then
+    echo "expected the reachable cutoff to fail in the hand proof"
+    echo "$output"
+    status=1
+  fi
+fi
+cp Agentica/Ml/Tensor/ShapeRules/Laws.lean "$ml_law"
+
 # Rebuild the clean tree so .lake does not keep the axiom fixture's modules.
 if ! lake build --wfail >/dev/null; then
   echo "the clean tree does not build after the self-tests"

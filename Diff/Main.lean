@@ -354,6 +354,16 @@ def int (n : Int) : AInt := AInt.ofInt n
 def mk (fn : String) (args : List String) (expected : String) : Case :=
   { fn := fn, args := args, expected := expected }
 
+/-- `volume` of ml's libtorch backend and its law. A negative dimension
+reaches the cutoff of `volume` (`halt CUTOFF`), which `scripts/difftest.py`
+does not compare. -/
+def volumeCases (s : List Int) : List Case :=
+  [mk "volume" [showInts s] (showResult (Agentica.Ml.Tensor.TorchShapes.volume (ints s))),
+   mk "volume_valid" [showInts s]
+     (showBoolM (Agentica.Ml.Tensor.ShapeRules.Laws.volume_valid (ints s))),
+   mk "volume_matches" [showInts s]
+     (showBoolM (Agentica.Ml.Tensor.ShapeRules.Laws.volume_matches (ints s)))]
+
 /-- The qwen4exp GGUF layout rules: small head counts (the model lists the
 range), every invalid input, and shapes one off. -/
 def qwenCases : List Case := Id.run do
@@ -559,7 +569,7 @@ def cases : List Case := Id.run do
     [2, -3], [intMax], [intMax, 2], [2, intMax], [4611686018427387904, 2], [intMin, -1]]
   for s in lawShapes do
     out := out ++ [mk "offset_volume" [showInts s]
-      (showM (Agentica.Ml.Tensor.ShapeRules.Laws.offset_volume (ints s)))]
+      (showM (Agentica.Ml.Tensor.ShapeRules.Laws.offset_volume (ints s)))] ++ volumeCases s
     for ix in [[], [0], [1], [0, 0], [1, 2], [2, 3], [-1, 0], [0, -1], [0, 0, 0], [intMax],
         [intMax, intMax], [-1]] do
       out := out ++
@@ -665,6 +675,11 @@ def randomCases (seed : UInt64) (count : Nat) : List Case := Id.run do
       [mk "offset" [showInts shape, showInts index] (showM (offset (ints shape) (ints index))),
        mk "offset_volume" [showInts shape]
          (showM (Agentica.Ml.Tensor.ShapeRules.Laws.offset_volume (ints shape))),
+       mk "volume" [showInts shape] (showResult (Agentica.Ml.Tensor.TorchShapes.volume (ints shape))),
+       mk "volume_valid" [showInts shape]
+         (showBoolM (Agentica.Ml.Tensor.ShapeRules.Laws.volume_valid (ints shape))),
+       mk "volume_matches" [showInts shape]
+         (showBoolM (Agentica.Ml.Tensor.ShapeRules.Laws.volume_matches (ints shape))),
        mk "offset_valid" [showInts shape, showInts index]
          (showBoolM (Agentica.Ml.Tensor.ShapeRules.Laws.offset_valid (ints shape) (ints index))),
        mk "offset_in_range" [showInts shape, showInts index]

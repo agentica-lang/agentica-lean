@@ -6,8 +6,9 @@ is a value of `RuntimeError`, and code that can halt runs in
 `M := Except RuntimeError`. It is not an Agentica `Result`: a `Result` is a
 value the program handles, a runtime error ends it.
 
-There is one constructor per diagnostic code of the VM, and nothing else, so
-`RuntimeError.code` is total over VM codes.
+There is one constructor per diagnostic code of the VM, and one more,
+`cutoff`, which is not a VM code: it marks an expression the translator was
+told to leave out (`Agentica/Prelude/Cutoff.lean`). The VM never gives it.
 -/
 
 namespace Agentica
@@ -26,6 +27,10 @@ inductive RuntimeError where
   | indexOutOfRange
   /-- `r.unwrap!` on an error (`vm/builtins.c`, `builtin_result_unwrap`). -/
   | unwrapError
+  /-- Not a VM code: the translation reached a cutoff, an expression it does
+  not model (`Agentica.cutoff`). A theorem that a function is `.ok` or halts
+  with a `RUNTIME-` code shows that it is never reached. -/
+  | cutoff
   deriving DecidableEq, Repr
 
 /-- The diagnostic code, as the VM reports it. -/
@@ -35,6 +40,7 @@ def RuntimeError.code : RuntimeError → String
   | .divisionByZero => "RUNTIME-DIVISION-BY-ZERO"
   | .indexOutOfRange => "RUNTIME-INDEX-OUT-OF-RANGE"
   | .unwrapError => "RUNTIME-UNWRAP-ERROR"
+  | .cutoff => "CUTOFF"
 
 /-- Code that can halt: translated functions and the builtins that can fail. -/
 abbrev M := Except RuntimeError

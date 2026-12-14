@@ -7,6 +7,7 @@
 ## `Agentica/Ml/Tensor/ShapeRules/Proofs/OffsetRange.lean`.
 
 import ShapeRules from "../vendor/ml/tensor/src/shape_rules"
+import TorchShapes from "../vendor/ml/tensor/src/torch_shapes"
 
 ## The precondition of `tiled_key_head_in_range`: a value head index is not negative and there is at least one
 ## key head. These are the guards of `tiled_key_head`, which answers -1 where either fails.
@@ -59,3 +60,18 @@ def offset_in_range(shape: List[Int], index: List[Int]) -> Bool
   volume = offset_volume(shape)
   found >= 0 and found < volume
 end
+
+## The precondition of `volume_matches`: no dimension is negative, and the volume fits an `Int` (`offset_volume` halts
+## where it does not).
+def volume_valid(shape: List[Int]) -> Bool
+  for d in shape
+    return false if d < 0
+  end
+
+  offset_volume(shape) >= 0
+end
+
+## A law with a precondition: where `volume_valid` holds, the `volume` of the libtorch backend is `ok` with the
+## volume of `offset_volume`. Its error branch, which the translation cuts off (`translator/main.agc`), is the branch
+## of a negative dimension, so the proof shows it is not taken (`Agentica/Ml/Tensor/ShapeRules/Proofs/Volume.lean`).
+def volume_matches(shape: List[Int]) -> Bool = TorchShapes.volume(shape).unwrap! == offset_volume(shape)

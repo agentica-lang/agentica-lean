@@ -57,11 +57,29 @@ JOBS = [
     namespace: "Agentica.Ml.Tensor.ShapeRules",
   ),
   Lean.Job(
+    source: "vendor/ml/tensor/src/torch_shapes.agc",
+    roots: ["volume"],
+    # The error message of a negative dimension interpolates the List: only reached when a dimension is negative.
+    cutoffs: {"volume": ["14:18"]},
+    path: "Agentica/Ml/Tensor/TorchShapes.lean",
+    namespace: "Agentica.Ml.Tensor.TorchShapes",
+  ),
+  Lean.Job(
     source: "ml/shape_laws.agc",
-    roots: ["tiled_key_head_valid", "tiled_key_head_in_range", "offset_volume", "offset_valid", "offset_in_range"],
-    laws: ["tiled_key_head_in_range", "offset_in_range"],
-    requires: {"tiled_key_head_in_range": "tiled_key_head_valid", "offset_in_range": "offset_valid"},
-    imports: {"vendor/ml/tensor/src/shape_rules.agc": "Agentica.Ml.Tensor.ShapeRules"},
+    roots: [
+      "tiled_key_head_valid", "tiled_key_head_in_range", "offset_volume", "offset_valid", "offset_in_range",
+      "volume_valid", "volume_matches",
+    ],
+    laws: ["tiled_key_head_in_range", "offset_in_range", "volume_matches"],
+    requires: {
+      "tiled_key_head_in_range": "tiled_key_head_valid",
+      "offset_in_range": "offset_valid",
+      "volume_matches": "volume_valid",
+    },
+    imports: {
+      "vendor/ml/tensor/src/shape_rules.agc": "Agentica.Ml.Tensor.ShapeRules",
+      "vendor/ml/tensor/src/torch_shapes.agc": "Agentica.Ml.Tensor.TorchShapes",
+    },
     path: "Agentica/Ml/Tensor/ShapeRules/Laws.lean",
     namespace: "Agentica.Ml.Tensor.ShapeRules.Laws",
   ),

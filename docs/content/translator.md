@@ -27,11 +27,18 @@ It writes a Lean definition for each function that a job names, and for each fun
 ## What it refuses
 
 - `while`.
+- Anything else outside the subset, unless the job names its place as a cutoff (below).
 - A struct built without one of its fields (its default), a generic or private struct, a type that holds itself, and a type of another file.
 - A `case` with a guard, a nested or literal pattern, an `ok` or `error` pattern, or a `case` as a value.
 - A `for` over `Bytes` or a `Set`.
 - A `for` over a range that is held in a variable.
 - Recursion, except a function that calls itself on the tail of a `List` parameter: it starts with `return ... if xs.empty?` (or is `if xs.empty? ... else ... end`) and passes `xs.drop(1)`. Lean checks that the Lean function ends (`samples/lists.agc`); on the VM a self-call that is not the last step still halts with `RUNTIME-STACK-OVERFLOW` after about 10000 levels, which the model does not show. Mutual recursion and recursion inside a block are refused too.
+
+## Cutoffs
+
+A job can name the place of an expression the translator refuses, as a cutoff of one function (`cutoffs` in `translator/main.agc`). The translation writes `Agentica.cutoff` there: an outcome that is not `.ok` and not a VM error. So no theorem passes a path that reaches it, and a proof about the function must show its guards keep the inputs away from it. The VM still runs the real expression, and the differential test does not compare a case that reaches a cutoff in Lean.
+
+`volume` of ml's `torch_shapes.agc` builds the message of a negative dimension from the shape, a `List` interpolation. That message is its cutoff, and the law `volume_matches` proves it is not reached when no dimension is negative.
 
 ## What the Lean looks like
 
