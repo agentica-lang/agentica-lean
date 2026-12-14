@@ -31,7 +31,7 @@ scripts/ml.sh
 
 ## Run the translator
 
-The translator runs on the `agentica` binary, which must be on your `PATH`. CI uses agentica 0.41.0.
+The translator runs on the `agentica` binary, which must be on your `PATH`. CI uses agentica 0.43.0.
 
 ```sh
 agentica translator/main.agc

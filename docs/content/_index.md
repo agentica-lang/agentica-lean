@@ -25,4 +25,4 @@ A proof here is about the Lean code. It says something about the real program on
 - **The hand models of StableHLO ops** (`Agentica/Model/Matmul.lean`) are written from the spec. They are not proved, and not yet checked against ml's reference backend.
 - **The Lean kernel** checks every proof. The build fails on a `sorry`, and on any axiom but `propext`, `Classical.choice` and `Quot.sound`. `native_decide` and `bv_decide` are not allowed either.
 
-The C code of the VM is not proved here. The tests run it through one pinned `agentica` release, 0.41.0.
+The C code of the VM is not proved here. The tests run it through one pinned `agentica` release, 0.43.0.

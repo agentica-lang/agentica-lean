@@ -61,7 +61,7 @@ theorem toInt_ofNat_width {w v : Nat} (h : v < 2 ^ w) :
   split <;> simp_all
 
 /-! Examples, checked by the kernel (`rfl`); the values are those of
-agentica 0.41.0. -/
+agentica 0.43.0. -/
 
 example : (AInt.wrap_uint8 (ofInt 300)).bits.toNat = 44 := rfl
 

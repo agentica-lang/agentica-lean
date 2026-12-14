@@ -50,7 +50,7 @@ theorem AInt16.toInt_to_i (x : AInt16) : x.to_i.bits.toInt = x.bits.toInt :=
 theorem AInt32.toInt_to_i (x : AInt32) : x.to_i.bits.toInt = x.bits.toInt :=
   ASigned.toInt_signExtend _ (by omega)
 
-/-! Examples, checked by the kernel; the values are those of agentica 0.41.0. -/
+/-! Examples, checked by the kernel; the values are those of agentica 0.43.0. -/
 
 example : (AUInt8.to_i (AUInt8.ofInt 200)).bits.toInt = 200 := by decide
 
