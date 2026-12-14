@@ -6,8 +6,11 @@ import Agentica.Prelude.Int.Arith
 
 Below the size bound of `Agentica/Prelude/List.lean`, the recursive
 `length_of` of `samples/lists.agc` counts to the builtin size and never
-overflows. The proof is an induction on the list, as the translation is a
-structural recursion on it.
+overflows `Int`. The proof is an induction on the list, as the translation is
+a structural recursion on it. It says nothing about the depth of the calls:
+`1 + length_of(...)` is not a tail call, so on the VM a list of more than
+about 10000 items halts with `RUNTIME-STACK-OVERFLOW` (`AGC_MAX_DEPTH`), which
+the model does not show.
 -/
 
 namespace Agentica.Samples.Lists

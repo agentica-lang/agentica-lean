@@ -433,25 +433,24 @@ end
 # `return ... if xs.empty?` (or `xs.size == 0`), or is one `if xs.empty? ... else ... end`, and every call of the
 # function to itself is outside that branch and outside a block, with `xs.drop(1)` in place of `xs`. It is written as
 # a `match` on `xs`: the empty branch for `[]`, the rest for `_ :: tail`, with `tail` in place of `xs.drop(1)`, which
-# on a list that is not empty is its tail and never halts. `termination_by structural` makes Lean check it.
+# on a list that is not empty is its tail: agentica's `List.drop` (`builtin_list_drop`, `vm/builtins.c`) halts only
+# on a negative count, and a count of 1 below the length keeps the items from the second on. `termination_by
+# structural` makes Lean check that the Lean function ends; on the VM a call that is not in tail position still
+# halts with `RUNTIME-STACK-OVERFLOW` past `AGC_MAX_DEPTH` (10000) levels, which the model does not show.
 def structural(functions: Map[String, Analysis.Body], start: Gen, body: Analysis.Body, result: String) -> Result[Rec]
   name = body.name
-  shape = (
-    "#{name}: recursion is translated only on the tail of a List parameter xs: the body starts with " +
-    "`return ... if xs.empty?` or is `if xs.empty? ... else ... end`, and each call to itself passes xs.drop(1)"
-  )
-
-  return error(shape) if body.body.empty? or body.body[0].kind != "if"
+  return error(not_tail(name, "")) if body.body.empty? or body.body[0].kind != "if"
 
   first = body.body[0]
   branch = first.children[0]
-  return error(shape) if branch.kind != "branch"
+  return error(not_tail(name, "")) if branch.kind != "branch"
 
   param = empty_test(branch.children[0])
   found = (0...body.params.size).to_a.select { |k| body.params[k].name == param }
-  return error(shape) if param == "" or found.empty?
+  return error(not_tail(name, "")) if param == "" or found.empty?
 
   index = found[0]
+  shape = not_tail(name, param)
   return error(shape) if body.params[index].type.name != "List"
   if start.mutable.include?(param)
     return error("#{name}: its list #{param} gets a new value, so a call to itself is not on its tail")
@@ -479,6 +478,15 @@ def structural(functions: Map[String, Analysis.Body], start: Gen, body: Analysis
   arm = g.with(indent: start.indent + 2, recursive: body.linked, tail_index: index, tail_name: tail.text)
   rest_gen = try ends(try block(functions, arm, rest_nodes, true), body, result)
   ok(Rec(gen: rest_gen.with(recursive: "", indent: start.indent), param: param))
+end
+
+# The refusal of a recursion that is not on the tail of a list, naming the list when the body tests one.
+def not_tail(name: String, param: String) -> String
+  here = choose(param == "", "", " (here: #{param})")
+  (
+    "#{name}: recursion is translated only on the tail of a List parameter xs#{here}: the body starts with " +
+    "`return ... if xs.empty?` or is `if xs.empty? ... else ... end`, and each call to itself passes xs.drop(1)"
+  )
 end
 
 # The parameter that `node` tests for empty: `xs.empty?` or `xs.size == 0`; "" for any other condition.

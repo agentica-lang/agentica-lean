@@ -453,6 +453,68 @@ def test_writes_structural_recursion_from_an_if_else() -> Result[Void]
   Test.assert(text.include?("termination_by structural items"), text)
 end
 
+def test_runs_a_halting_argument_before_the_call_to_itself() -> Result[Void]
+  source = <<~AGC
+    def sa(items: List[Int], k: Int) -> Int
+      return k if items.empty?
+
+      sa(items.drop(1), 10 / k)
+    end
+  AGC
+  text = try translate(source, ["sa"])
+  Test.eq(
+    body(text),
+    <<~LEAN,
+    def sa (items : List AInt) (k : AInt) : M AInt := do
+      match items with
+      | [] =>
+        return k
+      | _ :: t1 =>
+        let t2 ← Agentica.AInt.div (Agentica.AInt.ofInt 10) k
+        Agentica.Out.sa t1 t2
+    termination_by structural items
+  LEAN
+  )
+end
+
+def test_writes_a_call_to_itself_inside_an_argument() -> Result[Void]
+  source = <<~AGC
+    def so(items: List[Int], k: Int) -> Int
+      return k if items.empty?
+
+      so(items.drop(1), so(items.drop(1), k))
+    end
+  AGC
+  text = try translate(source, ["so"])
+  Test.eq(
+    body(text),
+    <<~LEAN,
+    def so (items : List AInt) (k : AInt) : M AInt := do
+      match items with
+      | [] =>
+        return k
+      | _ :: t1 =>
+        let t2 ← Agentica.Out.so t1 k
+        Agentica.Out.so t1 t2
+    termination_by structural items
+  LEAN
+  )
+end
+
+def test_names_the_list_of_a_recursion_of_another_shape() -> Result[Void]
+  source = <<~AGC
+    def two(items: List[Int]) -> Int
+      if items.empty?
+        return 0
+      elsif items.size == 1
+        return 1
+      end
+      two(items.drop(1))
+    end
+  AGC
+  refused(source, ["two"], "two: recursion is translated only on the tail of a List parameter xs (here: items)")
+end
+
 def test_refuses_recursion() -> Result[Void]
   source = <<~AGC
     def down(n: Int) -> Int

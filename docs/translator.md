@@ -144,9 +144,15 @@ all of it.
   inside a block. The function becomes a `match xs with | [] => ... |
   _ :: tail => ...` that passes `tail` in place of `xs.drop(1)` (on a list
   that is not empty that is its tail, and it never halts), ended by
-  `termination_by structural xs`, so Lean checks that it ends with no measure
-  and no proof from us (`samples/lists.agc`). Any other recursion, recursion
-  through a block and mutual recursion are refused with the function's name.
+  `termination_by structural xs`, so Lean checks that the Lean function ends
+  with no measure and no proof from us (`samples/lists.agc`). `List.drop`
+  halts only on a negative count (`builtin_list_drop`, `vm/builtins.c`), so
+  `xs.drop(1)` of a list that is not empty is its tail. The model does not
+  see the VM's call depth: a self-call that is not the last step halts with
+  `RUNTIME-STACK-OVERFLOW` after about 10000 levels (`AGC_MAX_DEPTH`), so a
+  theorem about such a function holds for the lists the VM can reach.
+  Any other recursion, recursion through a block and mutual recursion are
+  refused with the function's name.
   `partial` is not used: it gives nothing to prove.
 - **Loops.** A `for` over a `List` or a range is a Lean `for ... in ... do`,
   with no fuel: each loop has an end. `a...b` and `a..b` are
