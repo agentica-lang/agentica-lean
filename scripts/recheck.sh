@@ -15,9 +15,15 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-# Lean 4.35.0 with Agentica exports 63439; fewer means part of the
-# environment was not checked. Lower it only with a toolchain that has fewer.
+# Lean 4.35.0 with Agentica exports 63439 (2354 of them Agentica.*); fewer
+# means part of the environment was not checked. Lower it only with a toolchain that has fewer.
 MIN_DECLARATIONS=60000
+# The true theorem of the fixture with what it uses is 38 declarations today;
+# fewer means the export missed it.
+MIN_CONTROL=30
+# A translated function and a hand proof that the export must hold, so the
+# floor is not met by Lean core alone.
+REQUIRED=(matmul_shape_transpose volume_matches_law_holds)
 # nanoda's success line, with `print_axioms` off. (With it on, a success
 # also lists the pretty printer error "Unable to print axioms".) It may name
 # the axioms it skipped: exported (Lean core declares `sorryAx`) but not
@@ -44,7 +50,9 @@ run_nanoda() {
   shift
   local args=("$module")
   if [ "$#" -gt 0 ]; then args+=(-- "$@"); fi
-  if ! lake env leanexport "${args[@]}" >"$export_file"; then
+  # leanexport reports a missing constant with a Lean panic, which exits 0
+  # unless panics abort.
+  if ! LEAN_ABORT_ON_PANIC=1 lake env leanexport "${args[@]}" >"$export_file"; then
     echo "leanexport $module failed"
     return 2
   fi
@@ -98,9 +106,13 @@ if [ "${1:-}" = "--self-test" ]; then
   # The same pipeline passes a true theorem of the module.
   rc=0
   output=$(run_nanoda Agentica.RecheckFixture recheckFixtureTrue) || rc=$?
-  if [ "$rc" -ne 0 ] || ! grep -Eq "$SUCCESS" <<<"$output"; then
+  line=$(grep -E "$SUCCESS" <<<"$output" || true)
+  if [ "$rc" -ne 0 ] || [ -z "$line" ]; then
     echo "nanoda did not pass the true theorem of the fixture (status $rc, export $(export_size))"
     echo "$output"
+    status=1
+  elif [ "$(sed -E "s/$SUCCESS/\1/" <<<"$line")" -lt "$MIN_CONTROL" ]; then
+    echo "nanoda checked fewer than $MIN_CONTROL declarations for the true theorem: $line"
     status=1
   fi
   # nanoda rejects the false one: its type check asserts that the type of
@@ -141,6 +153,12 @@ else
   else
     echo "nanoda: checked $count declarations (export $(export_size))${line#*declarations with no errors}"
   fi
+  for name in "${REQUIRED[@]}"; do
+    if ! grep -qF "\"str\":\"$name\"" "$export_file"; then
+      echo "the export has no $name"
+      status=1
+    fi
+  done
 fi
 if [ "$status" -eq 0 ]; then echo "recheck.sh: ok"; fi
 exit "$status"
