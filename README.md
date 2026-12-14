@@ -34,7 +34,7 @@ Install [elan](https://github.com/leanprover/elan); it reads the Lean version fr
 ## Pinned versions
 
 - **Lean**: `lean-toolchain`. The checkers of `scripts/recheck.sh` ship with it; no other tool is fetched.
-- **agentica**: 0.43.0. CI installs that release and checks its SHA-256. To move to a new release, change the version and the `linux-x86_64` SHA-256 (from the release's `SHA256SUMS`) in `.github/workflows/ci.yml`, run the test, and read the release notes for changed builtins. A difference is a change of the VM: fix the prelude function, its doc comment and its theorems to match, or report it to agentica if it is a bug there.
+- **agentica**: 0.44.0. CI installs that release and checks its SHA-256. To move to a new release, change the version and the `linux-x86_64` SHA-256 (from the release's `SHA256SUMS`) in `.github/workflows/ci.yml`, run the test, and read the release notes for changed builtins. A difference is a change of the VM: fix the prelude function, its doc comment and its theorems to match, or report it to agentica if it is a bug there.
 - **ml**: the commit in `ml-commit` (`scripts/ml.sh` fetches it). A proof about `Agentica/Ml/` holds for that commit. To move it, change the commit, translate again, and fix what breaks.
 
 ## License

@@ -35,7 +35,7 @@ theorem shift_right_of_neg (a : AUInt64) (count : AInt) (h : count.bits.toInt < 
     AUInt64.shift_right a count = .error .invalidCount := by
   simp only [shift_right, h, ↓reduceIte]
 
-/-! Examples (agentica 0.43.0). -/
+/-! Examples (agentica 0.44.0). -/
 
 example : AUInt64.shift_right (AUInt64.ofInt (-1)) (AInt.ofInt 60) = .ok (AUInt64.ofInt 15) := rfl
 
