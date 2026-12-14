@@ -304,7 +304,13 @@ def loopListCases (xs : List Int) (i v : Int) : List Case :=
      expected := showListM (Samples.Loops.unique_reversed l) },
    { fn := "bump", args := [a, toString i],
      expected := showListM (Samples.Loops.bump l (AInt.ofInt i)) },
-   { fn := "twice", args := [a], expected := showListM (Samples.Loops.twice l) }]
+   { fn := "twice", args := [a], expected := showListM (Samples.Loops.twice l) },
+   -- The structural recursions of `samples/lists.agc`.
+   { fn := "member", args := [a, toString v],
+     expected := showBoolM (Samples.Lists.member l (AInt.ofInt v)) },
+   { fn := "length_of", args := [a], expected := showM (Samples.Lists.length_of l) },
+   { fn := "member_agrees", args := [a, toString v],
+     expected := showBoolM (Samples.Lists.member_agrees l (AInt.ofInt v)) }]
 
 /-- The other readers of `std/binary`, as `translator/` writes them
 (`Agentica/Std/Binary.lean`), each with the text of its result. -/

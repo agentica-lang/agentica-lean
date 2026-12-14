@@ -28,7 +28,7 @@ It writes a Lean definition for each function that a job names, and for each fun
 - `while`.
 - A `for` over `Bytes` or a `Set`.
 - A `for` over a range that is held in a variable.
-- Recursion over `Int` is almost never accepted, because Lean cannot prove that it ends.
+- Recursion, except a function that calls itself on the tail of a `List` parameter: it starts with `return ... if xs.empty?` (or is `if xs.empty? ... else ... end`) and passes `xs.drop(1)`. Lean checks that this one ends (`samples/lists.agc`). Mutual recursion and recursion inside a block are refused too.
 
 ## What the Lean looks like
 

@@ -413,6 +413,46 @@ def test_refuses_an_impure_function() -> Result[Void]
   refused(source, ["shout"], "shout: not pure")
 end
 
+def test_writes_structural_recursion_on_a_list() -> Result[Void]
+  source = <<~AGC
+    def total(items: List[Int], start: Int) -> Int
+      return start if items.empty?
+
+      total(start: start + items[0], items: items.drop(1))
+    end
+  AGC
+  text = try translate(source, ["total"])
+  Test.eq(
+    body(text),
+    <<~LEAN,
+    def total (items : List AInt) (start : AInt) : M AInt := do
+      match items with
+      | [] =>
+        return start
+      | _ :: t1 =>
+        let t2 ← Agentica.List.at items (Agentica.AInt.ofInt 0)
+        let t3 ← Agentica.AInt.add start t2
+        Agentica.Out.total t1 t3
+    termination_by structural items
+  LEAN
+  )
+end
+
+def test_writes_structural_recursion_from_an_if_else() -> Result[Void]
+  source = <<~AGC
+    def count(items: List[Int]) -> Int
+      if items.size == 0
+        0
+      else
+        1 + count(items.drop(1))
+      end
+    end
+  AGC
+  text = try translate(source, ["count"])
+  try Test.assert(text.include?("| _ :: t1 =>\n    let t2 ← Agentica.Out.count t1\n"), text)
+  Test.assert(text.include?("termination_by structural items"), text)
+end
+
 def test_refuses_recursion() -> Result[Void]
   source = <<~AGC
     def down(n: Int) -> Int
@@ -421,7 +461,81 @@ def test_refuses_recursion() -> Result[Void]
       down(n - 1)
     end
   AGC
-  refused(source, ["down"], "down: recursion")
+  refused(source, ["down"], "down: recursion is translated only on the tail of a List parameter")
+end
+
+def test_refuses_recursion_on_more_than_the_tail() -> Result[Void]
+  source = <<~AGC
+    def skip(items: List[Int]) -> Int
+      return 0 if items.empty?
+
+      1 + skip(items.drop(2))
+    end
+  AGC
+  refused(source, ["skip"], "skip: calls itself without items.drop(1) in place of items")
+end
+
+def test_refuses_recursion_where_the_list_is_empty() -> Result[Void]
+  source = <<~AGC
+    def loop(items: List[Int]) -> Int
+      return loop(items) if items.empty?
+
+      loop(items.drop(1))
+    end
+  AGC
+  refused(source, ["loop"], "loop: calls itself where items is empty")
+end
+
+def test_refuses_recursion_on_a_list_that_gets_a_new_value() -> Result[Void]
+  source = <<~AGC
+    def again(items: List[Int]) -> Int
+      return 0 if items.empty?
+
+      items = items.push(1)
+      again(items.drop(1))
+    end
+  AGC
+  refused(source, ["again"], "again: its list items gets a new value")
+end
+
+def test_refuses_an_empty_branch_that_does_not_return() -> Result[Void]
+  source = <<~AGC
+    def fall(items: List[Int]) -> Int
+      if items.empty?
+        x = 1
+      end
+      fall(items.drop(1))
+    end
+  AGC
+  refused(source, ["fall"], "fall: the branch where items is empty must return")
+end
+
+def test_refuses_recursion_inside_a_block() -> Result[Void]
+  source = <<~AGC
+    def deep(items: List[Int]) -> Int
+      return 0 if items.empty?
+
+      [1].map { |k| deep(items.drop(1)) + k }.size
+    end
+  AGC
+  refused(source, ["deep"], "deep: calls itself inside a block")
+end
+
+def test_refuses_mutual_recursion() -> Result[Void]
+  source = <<~AGC
+    def even(items: List[Int]) -> Bool
+      return true if items.empty?
+
+      odd(items.drop(1))
+    end
+
+    def odd(items: List[Int]) -> Bool
+      return false if items.empty?
+
+      even(items.drop(1))
+    end
+  AGC
+  refused(source, ["even"], "even: mutual recursion (even -> odd -> even) is not translated")
 end
 
 def test_refuses_a_loop() -> Result[Void]

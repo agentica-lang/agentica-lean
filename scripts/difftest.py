@@ -35,7 +35,7 @@ FUNCTIONS = {
     "uint64_to_i", "uint64_bit_and", "uint64_shift_right", "list_size", "list_at", "list_append",
     "list_plus", "list_set", "list_reverse", "list_include", "sum_range", "count_even",
     "first_above", "walk", "prefix_sums", "index_of", "unique_reversed", "bump", "sum_empty_range",
-    "small_divisor", "ten_div_mul",
+    "small_divisor", "ten_div_mul", "member", "length_of", "member_agrees",
     "count_inclusive", "grow", "twice", "pairs_to", "walk_from", "mul", "div", "mod",
     "gqa_group", "gqa_kv_head", "gqa_folded_query", "gqa_scores_shape", "gqa_full_scores",
     "gqa_context_shape", "gqa_batch_dims", "folded_index", "offset", "offset_volume", "offset_valid",

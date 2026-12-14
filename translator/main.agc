@@ -29,6 +29,13 @@ JOBS = [
     namespace: "Agentica.Samples.Loops",
   ),
   Lean.Job(
+    source: "samples/lists.agc",
+    roots: ["member", "length_of", "member_agrees"],
+    laws: ["member_agrees"],
+    path: "Agentica/Samples/Lists.lean",
+    namespace: "Agentica.Samples.Lists",
+  ),
+  Lean.Job(
     source: "vendor/ml/tensor/src/shape_rules.agc",
     roots: [
       "gqa_group", "gqa_kv_head", "gqa_folded_query", "gqa_scores_shape", "gqa_full_scores", "gqa_context_shape",
