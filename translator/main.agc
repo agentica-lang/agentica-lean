@@ -57,11 +57,29 @@ JOBS = [
     namespace: "Agentica.Ml.Tensor.ShapeRules",
   ),
   Lean.Job(
+    source: "vendor/ml/tensor/src/torch_shapes.agc",
+    roots: ["volume"],
+    # The error message of a negative dimension interpolates the List: only reached when a dimension is negative.
+    cutoffs: {"volume": ["14:18"]},
+    path: "Agentica/Ml/Tensor/TorchShapes.lean",
+    namespace: "Agentica.Ml.Tensor.TorchShapes",
+  ),
+  Lean.Job(
     source: "ml/shape_laws.agc",
-    roots: ["tiled_key_head_valid", "tiled_key_head_in_range", "offset_volume", "offset_valid", "offset_in_range"],
-    laws: ["tiled_key_head_in_range", "offset_in_range"],
-    requires: {"tiled_key_head_in_range": "tiled_key_head_valid", "offset_in_range": "offset_valid"},
-    imports: {"vendor/ml/tensor/src/shape_rules.agc": "Agentica.Ml.Tensor.ShapeRules"},
+    roots: [
+      "tiled_key_head_valid", "tiled_key_head_in_range", "offset_volume", "offset_valid", "offset_in_range",
+      "volume_valid", "volume_matches",
+    ],
+    laws: ["tiled_key_head_in_range", "offset_in_range", "volume_matches"],
+    requires: {
+      "tiled_key_head_in_range": "tiled_key_head_valid",
+      "offset_in_range": "offset_valid",
+      "volume_matches": "volume_valid",
+    },
+    imports: {
+      "vendor/ml/tensor/src/shape_rules.agc": "Agentica.Ml.Tensor.ShapeRules",
+      "vendor/ml/tensor/src/torch_shapes.agc": "Agentica.Ml.Tensor.TorchShapes",
+    },
     path: "Agentica/Ml/Tensor/ShapeRules/Laws.lean",
     namespace: "Agentica.Ml.Tensor.ShapeRules.Laws",
   ),
@@ -71,8 +89,18 @@ def main() -> Void
   check = System.args().include?("--check")
   session = Analysis.open(Analysis.workspace())
   failed = false
+  founds: List[Analysis.Bodies] = []
   for job in JOBS
-    case run(session, job, check)
+    case Analysis.bodies(session, job.source)
+      ok(found) -> founds = founds.push(found)
+      error(e) ->
+        IO.warn("translator: #{job.source}: #{e.message}")
+        System.exit(1)
+    end
+  end
+  reach = Lean.cut_reach(JOBS, founds, {})
+  for job in JOBS
+    case run(session, job, check, reach)
       ok(_) -> nil
       error(e) ->
         IO.warn("translator: #{job.path}: #{e.message}")
@@ -86,10 +114,10 @@ end
 
 private
 
-def run(session: Analysis.Session, job: Lean.Job, check: Bool) -> Result[Void]
+def run(session: Analysis.Session, job: Lean.Job, check: Bool, reach: Map[String, Map[String, String]]) -> Result[Void]
   found = try Analysis.bodies(session, job.source)
   outline = try Analysis.outline(session, job.source)
-  text = try Lean.translate(job, found, outline)
+  text = try Lean.translate_with(job, found, outline, reach)
   if check
     current = File.read_text(job.path).unwrap_or("")
     return error("stale: run agentica translator/main.agc") if current != text

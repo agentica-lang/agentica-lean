@@ -13,7 +13,11 @@ import Analysis from "std/analysis"
 ## be called that either. `imports` maps a file the source imports to the Lean namespace (also its module) of an
 ## already translated module: a call to a function of that file is written by its full name there, and the
 ## function is not written again. A named argument to such a call is refused, because the job's file does not
-## carry the callee's parameter names.
+## carry the callee's parameter names. `cutoffs` maps a function to the places (`LINE:COLUMN`) of expressions the
+## translator cannot write (the outermost expression starting there; the column counts characters from 1), each
+## written as `Agentica.cutoff` instead (`docs/translator.md`): an outcome no theorem can pass, so a proof about the
+## function must show the path never gets there. A cutoff on an expression the translator can write, or one that
+## matches no expression, is refused, and so is a law whose precondition reaches a cutoff.
 struct Job
   source: String
   roots: List[String]
@@ -22,12 +26,26 @@ struct Job
   laws: List[String] = []
   requires: Map[String, String] = {}
   imports: Map[String, String] = {}
+  cutoffs: Map[String, List[String]] = {}
 end
 
 ## Translates `job` from `found`, the answer of `Analysis.bodies` for `job.source`, and `outline`, the answer of
 ## `Analysis.outline` for it, which gives the fields of its structs and the variants of its enums: the text of the Lean
 ## file.
+## It sees the cutoffs of `job` alone: a precondition that reaches a cutoff of another file passes. `main.agc` calls
+## `translate_with`; this form is for tests of one file.
 def translate(job: Job, found: Analysis.Bodies, outline: Analysis.Outline) -> Result[String]
+  translate_with(job, found, outline, {})
+end
+
+## `translate`, given `reach`, the answer of `cut_reach` over every job, so a law of this job knows the functions of
+## other files that reach a cutoff.
+def translate_with(
+  job: Job,
+  found: Analysis.Bodies,
+  outline: Analysis.Outline,
+  reach: Map[String, Map[String, String]],
+) -> Result[String]
   return error("the namespace #{job.namespace} is not inside Agentica") if !job.namespace.start_with?("Agentica.")
 
   for file in job.imports.keys
@@ -44,7 +62,11 @@ def translate(job: Job, found: Analysis.Bodies, outline: Analysis.Outline) -> Re
 
   functions = found.functions.reduce({}) do |m: Map[String, Analysis.Body], f| m.put(f.linked, f) end
   order = try ordered(functions, job.roots)
-  laws = try law_texts(job, functions)
+  reaching = cut_reach([job], [found], reach).get(job.namespace).unwrap_or({})
+  laws = try law_texts(job, functions, reaching)
+  for name in job.cutoffs.keys
+    return error("#{name}: has cutoffs but is not translated") if !order.include?(name)
+  end
   decls = outline.items.reduce({}) do |m: Map[String, Analysis.Item], item|
     choose(item.kind == "struct" or item.kind == "enum", m.put(item.name, item), m)
   end
@@ -54,7 +76,8 @@ def translate(job: Job, found: Analysis.Bodies, outline: Analysis.Outline) -> Re
   defs = types.texts
   for name in order
     body = functions[name]
-    case function_text(functions, body, job.namespace, prefixes, types.fields)
+    cut = job.cutoffs.get(name).unwrap_or([])
+    case function_text(functions, body, job.namespace, prefixes, types.fields, cut)
       ok(out) ->
         defs = defs.push(out.text)
         modules = modules.union(out.modules)
@@ -82,7 +105,7 @@ end
 ## `job.requires` carries that precondition instead: the proposition is the implication from the precondition
 ## being `.ok true`, and a `def NAME_law_witness : Prop` after it says the precondition is `.ok true` for some
 ## input, so an impossible precondition cannot pass silently.
-def law_texts(job: Job, functions: Map[String, Analysis.Body]) -> Result[String]
+def law_texts(job: Job, functions: Map[String, Analysis.Body], cut: Map[String, String]) -> Result[String]
   for name in job.requires.keys
     return error("#{name}: listed in requires but not in laws") if !job.laws.include?(name)
   end
@@ -115,6 +138,10 @@ def law_texts(job: Job, functions: Map[String, Analysis.Body]) -> Result[String]
 
       req_body = functions[req]
       return error("#{name}: its precondition #{req} is not a function of the job's roots") if !job.roots.include?(req)
+      if cut.key?(req)
+        # Where a precondition is a cutoff, it is not `.ok true`, so the law would hold there whatever the VM says.
+        return error("#{name}: its precondition #{req} reaches the cutoff in #{cut[req]}")
+      end
       if req_body.result.name != "Bool"
         return error("#{name}: its precondition #{req} returns Bool, not #{req_body.result.name}")
       end
@@ -175,6 +202,45 @@ def law_texts(job: Job, functions: Map[String, Analysis.Body]) -> Result[String]
   return ok("") if texts.empty?
 
   ok("\n\n" + texts.join("\n\n"))
+end
+
+## The functions of each job that reach a cutoff, by the job's namespace, each mapped to the function with the cutoff
+## (`NAME of NAMESPACE`): a function in `cutoffs`, and every function of the jobs that calls one, through the imports
+## too. A call into another file is found by the namespace the job's `imports` give that file, as the translation
+## writes it. `founds` are the answers of `Analysis.bodies` for the jobs, in order; `seed` is an earlier answer to
+## start from.
+def cut_reach(
+  jobs: List[Job],
+  founds: List[Analysis.Bodies],
+  seed: Map[String, Map[String, String]],
+) -> Map[String, Map[String, String]]
+  reach = seed
+  for job in jobs
+    own = reach.get(job.namespace).unwrap_or({})
+    for name in job.cutoffs.keys
+      own = own.put(name, "#{name} of #{job.namespace}")
+    end
+    reach = reach.put(job.namespace, own)
+  end
+  changed = true
+  while changed
+    changed = false
+    for k in 0...jobs.size
+      job = jobs[k]
+      for f in founds[k].functions
+        own = reach.get(job.namespace).unwrap_or({})
+        if !own.key?(f.linked)
+          case reached(f.body, job, founds[k], reach)
+            some(cut) ->
+              reach = reach.put(job.namespace, own.put(f.linked, cut))
+              changed = true
+            none -> nil
+          end
+        end
+      end
+    end
+  end
+  reach
 end
 
 private
@@ -238,6 +304,8 @@ BUILTINS = {
 }
 LIST_AT = Builtin(lean: "Agentica.List.at", halts: true, module: LIST)
 LIST_PLUS = Builtin(lean: "Agentica.List.plus", halts: false, module: "Agentica.Prelude.List.Plus")
+# The mark of a written cutoff in `Gen.modules`, before its place.
+CUT = "cutoff "
 # The short names the translation writes, which a struct or enum of the file must not take: a type named `AInt` would
 # stand for the prelude's in every signature after it.
 RESERVED_TYPES = Set.new([
@@ -316,6 +384,9 @@ struct Gen
   tail_name: String
   # The field names of each struct the functions use, to check that a construction writes every one.
   fields: Map[String, List[String]]
+  # The places of the function's cutoffs. A cutoff written is recorded in `modules` as `CUT` and its place, as the
+  # modules reach the end of the function through every branch.
+  cutoffs: Set[String]
 end
 
 # The structs and enums the functions use, each after the types it holds: their Lean texts, the field names of each
@@ -418,6 +489,7 @@ def function_text(
   namespace: String,
   imports: Map[String, String],
   fields: Map[String, List[String]],
+  cutoffs: List[String],
 ) -> Result[Function]
   return error("#{body.name}: not pure (#{reasons(body)})") if !body.pure
   return error("#{body.name}: generic functions are a later step") if !body.generics.empty?
@@ -439,6 +511,7 @@ def function_text(
     tail_index: 0,
     tail_name: "",
     fields: fields,
+    cutoffs: Set.new(cutoffs),
   )
 
   for p in body.params
@@ -451,13 +524,13 @@ def function_text(
   if calls(body.body, functions).include?(body.linked)
     rec = try structural(functions, start, body, result)
     text = "#{head} do\n#{rec.gen.lines.join("\n")}\ntermination_by structural #{ident(rec.param)}"
-    return ok(Function(text: text, modules: rec.gen.modules))
+    return ok(Function(text: text, modules: try cut_modules(rec.gen.modules, cutoffs)))
   end
 
   gen = try ends(try block(functions, start, body.body, true), body, result)
   one = gen.lines.size == 1 and simple?(gen.lines[0])
   text = choose(one, "#{head}\n#{gen.lines.join("\n")}", "#{head} do\n#{gen.lines.join("\n")}")
-  ok(Function(text: text, modules: gen.modules))
+  ok(Function(text: text, modules: try cut_modules(gen.modules, cutoffs)))
 end
 
 # A path that does not return ends a `Void` function with `pure ()`.
@@ -716,6 +789,8 @@ def statement(functions: Map[String, Analysis.Body], gen: Gen, node: Analysis.No
     "next" -> ok(emit(gen, "continue").with(terminal: true))
     "break" -> ok(emit(gen, "break").with(terminal: true))
     "call", "op", "neg", "index" ->
+      return error(refuse(node, "a cutoff as a statement")) if gen.cutoffs.include?(place(node))
+
       parts = try value(functions, gen, node)
       return error(refuse(node, "a pure value as a statement")) if !parts.halts
       return ok(emit(parts.gen, parts.text)) if node.type.name == "Void"
@@ -859,6 +934,10 @@ end
 
 # A call or an operator, not yet bound, or any other expression as a term.
 def value(functions: Map[String, Analysis.Body], gen: Gen, node: Analysis.Node) -> Result[Parts]
+  if gen.cutoffs.include?(place(node))
+    t = try cutoff(functions, gen, node, true, true)
+    return ok(Parts(gen: t.gen, text: t.text, atom: true, halts: false, hoisted: true))
+  end
   routed = node.kind == "call" or node.kind == "op" or node.kind == "neg" or node.kind == "index"
   return parts(functions, gen, node, true) if routed
 
@@ -869,6 +948,8 @@ end
 # An expression as a term. A call that returns `M` is bound to a fresh name first (`let t ← ...`), and so is a call
 # below the top of a statement whose arguments needed lines of their own (`let t := ...`).
 def expr(functions: Map[String, Analysis.Body], gen: Gen, node: Analysis.Node, top: Bool) -> Result[LeanTerm]
+  return cutoff(functions, gen, node, top, false) if gen.cutoffs.include?(place(node))
+
   case node.kind
     "int" -> int_term(gen, node)
     "string" -> ok(LeanTerm(gen: gen, text: lean_string(node.text), atom: true, hoisted: false))
@@ -1398,4 +1479,69 @@ end
 
 def reads(nodes: List[Analysis.Node], name: String) -> Bool
   nodes.any? { |node| (node.kind == "local" and node.text == name) or reads(node.children, name) }
+end
+
+# Where `node` starts, as `std/analysis` counts: line and column from 1, the column in characters.
+def place(node: Analysis.Node) -> String = "#{node.range.start.line}:#{node.range.start.column}"
+
+# The expression at a cutoff: `Agentica.cutoff` of its type, bound like a call that can halt. It must be one the
+# translator refuses where it stands (as a value, or as an expression at `top`), with no cutoff inside it, so a
+# cutoff never stands in for code it could write.
+def cutoff(
+  functions: Map[String, Analysis.Body],
+  gen: Gen,
+  node: Analysis.Node,
+  top: Bool,
+  as_value: Bool,
+) -> Result[LeanTerm]
+  at = place(node)
+  plain = gen.with(cutoffs: Set.new([]))
+  writes = false
+  if as_value
+    writes = value(functions, plain, node).ok?
+  else
+    writes = expr(functions, plain, node, top).ok?
+  end
+  return error("the cutoff at #{at}: the translator writes this #{node.kind}, so it needs no cutoff") if writes
+
+  type = try lean_type(node.type, "the cutoff at #{at}")
+  name = fresh(gen)
+  g = emit(name.gen, "let #{name.text} ← (Agentica.cutoff : M #{wrap(type)})")
+  modules = g.modules.add("Agentica.Prelude.Cutoff").add(CUT + at)
+  ok(name.with(gen: g.with(modules: modules)))
+end
+
+# The prelude modules of a function, after checking that each of its cutoffs was written once it is done.
+def cut_modules(modules: Set[String], cutoffs: List[String]) -> Result[Set[String]]
+  for at in cutoffs
+    return error("the cutoff at #{at} matches no expression") if !modules.include?(CUT + at)
+  end
+  ok(Set.new(modules.to_a.select { |m| !m.start_with?(CUT) }))
+end
+
+# The function with a cutoff that a call in `nodes` reaches, if one does. A call into a file the job does not import
+# is not translated, so it reaches nothing here.
+def reached(
+  nodes: List[Analysis.Node],
+  job: Job,
+  found: Analysis.Bodies,
+  reach: Map[String, Map[String, String]],
+) -> Optional[String]
+  for node in nodes
+    if node.kind == "call"
+      namespace = job.namespace
+      callee = node.target
+      for mod in found.modules
+        if mod.prefix != "" and node.target.start_with?(mod.prefix)
+          namespace = job.imports.get(mod.file).unwrap_or("")
+          callee = node.target.slice(mod.prefix.length, node.target.length - mod.prefix.length)
+        end
+      end
+      cut = reach.get(namespace).unwrap_or({}).get(callee)
+      return cut if cut.some?
+    end
+    inner = reached(node.children, job, found, reach)
+    return inner if inner.some?
+  end
+  none
 end

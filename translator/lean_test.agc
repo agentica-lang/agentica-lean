@@ -1,6 +1,17 @@
 import Analysis from "std/analysis"
 import Lean from "lean"
 
+CUT_SOURCE = <<~AGC
+  def total(shape: List[Int]) -> Result[Int]
+    sum = 0
+    for d in shape
+      return error("negative in \#{shape}") if d < 0
+      sum = sum + d
+    end
+    ok(sum)
+  end
+AGC
+
 def test_writes_branches_and_short_circuits() -> Result[Void]
   source = <<~AGC
     def pick(at: Int, flag: Bool) -> Result[Int]
@@ -1272,4 +1283,176 @@ def test_escapes_lean_sorts_and_refuses_a_field_named_mk() -> Result[Void]
     def made(m: Made) -> Int = m.mk
   AGC
   refused(maker, ["made"], "made: the struct Made: a field named mk is the name of its Lean constructor")
+end
+
+def test_writes_a_cutoff_where_the_job_names_one() -> Result[Void]
+  text = try translate_cutoffs(CUT_SOURCE, {"total": ["4:18"]})
+  Test.eq(
+    body(text),
+    <<~LEAN,
+    def total (shape : List AInt) : M (Result AInt) := do
+      let mut sum := (Agentica.AInt.ofInt 0)
+      for d in shape do
+        if Agentica.AInt.lt d (Agentica.AInt.ofInt 0) then
+          let t1 ← (Agentica.cutoff : M String)
+          return .error { message := t1 }
+        sum ← Agentica.AInt.add sum d
+      return .ok sum
+  LEAN
+  )
+end
+
+def test_refuses_a_cutoff_without_a_job_entry() -> Result[Void]
+  refused(CUT_SOURCE, ["total"], "total: line 4:33: an interpolation of List is a later step")
+end
+
+def test_refuses_a_cutoff_on_an_expression_it_writes() -> Result[Void]
+  case translate_cutoffs(CUT_SOURCE, {"total": ["4:18", "5:11"]})
+    ok(text) -> error("translated:\n#{text}")
+    error(e) -> Test.assert(e.message.include?("total: the cutoff at 5:11: the translator writes this op"), e.message)
+  end
+end
+
+def test_refuses_a_cutoff_that_matches_nothing() -> Result[Void]
+  case translate_cutoffs(CUT_SOURCE, {"total": ["4:18", "9:1"]})
+    ok(text) -> error("translated:\n#{text}")
+    error(e) -> Test.assert(e.message.include?("total: the cutoff at 9:1 matches no expression"), e.message)
+  end
+end
+
+def test_refuses_a_cutoff_of_a_function_it_does_not_translate() -> Result[Void]
+  case translate_cutoffs(CUT_SOURCE, {"total": ["4:18"], "other": ["1:1"]})
+    ok(text) -> error("translated:\n#{text}")
+    error(e) -> Test.assert(e.message.include?("other: has cutoffs but is not translated"), e.message)
+  end
+end
+
+def translate_cutoffs(source: String, cutoffs: Map[String, List[String]]) -> Result[String]
+  path = "translator_fixture.agc"
+  session = Analysis.workspace()
+    |> Analysis.open()
+    |> Analysis.update(path, source)
+
+  found = try Analysis.bodies(session, path)
+  outline = try Analysis.outline(session, path)
+  job = Lean.Job(source: path, roots: ["total"], path: "Out.lean", namespace: "Agentica.Out", cutoffs: cutoffs)
+  Lean.translate(job, found, outline)
+end
+
+def test_refuses_a_precondition_that_reaches_a_cutoff() -> Result[Void]
+  source = (
+    CUT_SOURCE +
+    "\n" +
+    <<~AGC
+    def small(shape: List[Int]) -> Bool = total(shape).unwrap! < 10
+
+    def same(shape: List[Int]) -> Bool = shape.size >= 0
+  AGC
+  )
+
+  path = "translator_fixture.agc"
+  session = Analysis.workspace()
+    |> Analysis.open()
+    |> Analysis.update(path, source)
+
+  found = try Analysis.bodies(session, path)
+  outline = try Analysis.outline(session, path)
+  job = Lean.Job(
+    source: path,
+    roots: ["small", "same"],
+    path: "Out.lean",
+    namespace: "Agentica.Out",
+    laws: ["same"],
+    requires: {"same": "small"},
+    cutoffs: {"total": ["4:18"]},
+  )
+
+  case Lean.translate(job, found, outline)
+    ok(text) -> error("translated:\n#{text}")
+    error(e) ->
+      Test.assert(
+        e.message.include?("same: its precondition small reaches the cutoff in total of Agentica.Out"),
+        e.message,
+      )
+  end
+end
+
+def test_refuses_a_precondition_that_reaches_a_cutoff_of_an_import() -> Result[Void]
+  lib = "cut_lib.agc"
+  path = "translator_fixture.agc"
+  source = <<~AGC
+    import Lib from "cut_lib"
+
+    def small(shape: List[Int]) -> Bool = Lib.total(shape).unwrap! < 10
+
+    def same(shape: List[Int]) -> Bool = shape.size >= 0
+  AGC
+  session = Analysis.workspace()
+    |> Analysis.open()
+    |> Analysis.update(lib, CUT_SOURCE)
+    |> Analysis.update(path, source)
+
+  lib_found = try Analysis.bodies(session, lib)
+  found = try Analysis.bodies(session, path)
+  outline = try Analysis.outline(session, path)
+  # The library's job spells its source another way: the reach goes by namespace, as the translation does.
+  lib_job = Lean.Job(
+    source: "./#{lib}",
+    roots: ["total"],
+    path: "Lib.lean",
+    namespace: "Agentica.Lib",
+    cutoffs: {"total": ["4:18"]},
+  )
+
+  job = Lean.Job(
+    source: path,
+    roots: ["small", "same"],
+    path: "Out.lean",
+    namespace: "Agentica.Out",
+    laws: ["same"],
+    requires: {"same": "small"},
+    imports: {lib: "Agentica.Lib"},
+  )
+
+  case Lean.translate(job, found, outline)
+    ok(_) -> nil
+    error(e) -> return error("without the reach of the import: #{e.message}")
+  end
+  reach = Lean.cut_reach([lib_job, job], [lib_found, found], {})
+  case Lean.translate_with(job, found, outline, reach)
+    ok(text) -> error("translated:\n#{text}")
+    error(e) ->
+      Test.assert(
+        e.message.include?("same: its precondition small reaches the cutoff in total of Agentica.Lib"),
+        e.message,
+      )
+  end
+end
+
+def test_refuses_a_cutoff_as_a_statement() -> Result[Void]
+  source = <<~AGC
+    def total(shape: List[Int]) -> Int
+      shape.size + 1
+      shape.size
+    end
+  AGC
+  path = "translator_fixture.agc"
+  session = Analysis.workspace()
+    |> Analysis.open()
+    |> Analysis.update(path, source)
+
+  found = try Analysis.bodies(session, path)
+  outline = try Analysis.outline(session, path)
+  job = Lean.Job(
+    source: path,
+    roots: ["total"],
+    path: "Out.lean",
+    namespace: "Agentica.Out",
+    cutoffs: {"total": ["2:3"]},
+  )
+
+  case Lean.translate(job, found, outline)
+    ok(text) -> error("translated:\n#{text}")
+    error(e) -> Test.assert(e.message.include?("total: line 2:3: a cutoff as a statement is a later step"), e.message)
+  end
 end

@@ -36,7 +36,7 @@ FUNCTIONS = {
     "list_plus", "list_set", "list_reverse", "list_include", "sum_range", "count_even",
     "first_above", "walk", "prefix_sums", "index_of", "unique_reversed", "bump", "sum_empty_range",
     "small_divisor", "ten_div_mul", "member", "length_of", "member_agrees",
-    "capped", "capped_or", "normalize_twice", "build_order",
+    "capped", "capped_or", "normalize_twice", "build_order", "volume", "volume_valid", "volume_matches",
     "count_inclusive", "grow", "twice", "pairs_to", "walk_from", "mul", "div", "mod",
     "gqa_group", "gqa_kv_head", "gqa_folded_query", "gqa_scores_shape", "gqa_full_scores",
     "gqa_context_shape", "gqa_batch_dims", "folded_index", "offset", "offset_volume", "offset_valid",
@@ -51,6 +51,14 @@ FUNCTIONS = {
     "ple_row_id", "ple_row_ids_valid?",
 }
 MIN_CASES = 40
+# A case whose Lean result is a cutoff (`Agentica.cutoff`, an expression the
+# translation leaves out) is not compared: the VM still runs it, and must give
+# a result. Only these functions reach one (`cutoffs` in translator/main.agc,
+# and their callers); a cutoff in any other function's cases is a harness
+# error, and so is an entry here with no case at a cutoff. MIN_CASES counts
+# only the cases that are compared.
+CUTOFF = "halt CUTOFF"
+CUTOFF_FUNCTIONS = {"volume", "volume_matches"}
 # Functions with fewer possible inputs than MIN_CASES: every input is a case.
 FEW_INPUTS = {"gqa_batch_dims": 1, "matmul_lhs_contract": 1, "matmul_rhs_contract": 2,
               "slot_write_axes": 1}
@@ -85,8 +93,17 @@ def read_cases(text: str) -> list[tuple[int, str, str, str]]:
     if not cases:
         raise HarnessError("no cases")
     counts: dict[str, int] = {}
-    for _, fn, _, _ in cases:
+    cut: set[str] = set()
+    for id_, fn, _, expected in cases:
+        if expected == CUTOFF:
+            if fn not in CUTOFF_FUNCTIONS:
+                raise HarnessError(f"case {id_}: a cutoff in {fn}, which has none")
+            cut.add(fn)
+            counts.setdefault(fn, 0)
+            continue
         counts[fn] = counts.get(fn, 0) + 1
+    if CUTOFF_FUNCTIONS - cut:
+        raise HarnessError(f"no case at a cutoff for {sorted(CUTOFF_FUNCTIONS - cut)}")
     if set(counts) != FUNCTIONS:
         raise HarnessError(f"functions differ: missing {sorted(FUNCTIONS - set(counts))}, "
                            f"unknown {sorted(set(counts) - FUNCTIONS)}")
@@ -160,14 +177,22 @@ def compare(agentica: str, text: str) -> int:
             f.write(text)
         actual = run_vm(agentica, path, len(cases))
     failures = 0
+    cut = 0
     for id_, fn, args, expected in cases:
         got = actual.get(id_, "<no result>")
+        if expected == CUTOFF:
+            if id_ not in actual:
+                raise HarnessError(f"case {id_}: no VM result at a cutoff")
+            cut += 1
+            continue
         if got != expected:
             failures += 1
             print(f"case {id_}: {fn}({args.replace(' ', ', ')})")
             print(f"  Lean: {expected}")
             print(f"  VM:   {got}")
-    print(f"difftest: {len(cases) - failures}/{len(cases)} cases agree")
+    compared = len(cases) - cut
+    print(f"difftest: {compared - failures}/{compared} cases agree; "
+          f"{cut} reach a cutoff in Lean and are not compared")
     return failures
 
 
@@ -214,6 +239,23 @@ def self_test(agentica: str, text: str) -> int:
                 return "".join(out)
         raise AssertionError("no sum_empty_range case that holds")
 
+    def planted_cutoff() -> str:
+        # An `add` case whose Lean result is a cutoff: `add` has none, so a
+        # cutoff there would hide a difference.
+        out = list(lines)
+        for k, line in enumerate(out):
+            id_, fn, args, _ = line.rstrip("\n").split("\t")
+            if fn == "add":
+                out[k] = "\t".join([id_, fn, args, CUTOFF]) + "\n"
+                return "".join(out)
+        raise AssertionError("no add case")
+
+    def planted_no_cutoff() -> str:
+        # Every `volume` case at a cutoff dropped: the entry of
+        # CUTOFF_FUNCTIONS is stale.
+        return "".join(line for line in lines
+                       if not (line.split("\t")[1] == "volume" and line.rstrip("\n").endswith(CUTOFF)))
+
     def planted_halt(function: str, expected: str) -> tuple[bool, str]:
         # A halt in `function` of a program other than diff/run.agc: the run
         # must be refused, naming that frame.
@@ -249,6 +291,8 @@ def self_test(agentica: str, text: str) -> int:
         ("a changed expected value", planted_changed_value(), None),
         ("a wrong error kind", planted_wrong_kind(), None),
         ("a false law", planted_false_law(), None),
+        ("a cutoff in a function without one", planted_cutoff(), "a cutoff in add"),
+        ("a cutoff function with no case at a cutoff", planted_no_cutoff(), "no case at a cutoff for ['volume']"),
     ]
     bad = 0
     for name, planted_text, reason in planted:
