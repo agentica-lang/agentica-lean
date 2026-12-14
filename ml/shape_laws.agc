@@ -3,8 +3,7 @@
 ## functions lives in this file and calls it through the import. The Ml job in `translator/main.agc` reads this
 ## file and names the translation of the vendor file in its `imports`, so the call is written by its full name
 ## (`Agentica.Ml.Tensor.ShapeRules.tiled_key_head`) and the function is not written again. The handwritten
-## proofs of the laws are in `Agentica/Ml/Tensor/ShapeRules/Proofs/TiledKeyHeadRange.lean` and
-## `Agentica/Ml/Tensor/ShapeRules/Proofs/OffsetRange.lean`.
+## proofs of the laws are in `Agentica/Ml/Tensor/ShapeRules/Proofs/`.
 
 import ShapeRules from "../vendor/ml/tensor/src/shape_rules"
 import TorchShapes from "../vendor/ml/tensor/src/torch_shapes"
@@ -75,3 +74,40 @@ end
 ## volume of `offset_volume`. Its error branch, which the translation cuts off (`translator/main.agc`), is the branch
 ## of a negative dimension, so the proof shows it is not taken (`Agentica/Ml/Tensor/ShapeRules/Proofs/Volume.lean`).
 def volume_matches(shape: List[Int]) -> Bool = TorchShapes.volume(shape).unwrap! == offset_volume(shape)
+
+## The device that holds the element at row-major offset `i` of `shape` split along `axis` over `parts` devices: the
+## `holder` of ml's `tensor/test/shape_rules_test.agc`.
+def split_holder(shape: List[Int], axis: Int, parts: Int, i: Int) -> Int
+  after = 1
+  for k in (axis + 1)...shape.size
+    after = after * shape[k]
+  end
+
+  ((i / after) % shape[axis]) / (shape[axis] / parts)
+end
+
+## The precondition of `split_landing_keeps_device`: a reshape of `from` to `to`, two shapes with no empty axis and
+## the same volume, which fits in an `Int` (`offset_volume` halts where it does not), an element `i` of it, and a split
+## that `split_landing` does not refuse at once (it answers -1 for no parts or an axis outside `from`, where the law
+## holds as it stands). The count halts past `Int.MAX`, so the two lengths fit in an `Int`, as in the VM.
+def split_landing_valid(from: List[Int], to: List[Int], axis: Int, parts: Int, i: Int) -> Bool
+  _count = 0
+  for d in from + to
+    return false if d < 1
+    _count = _count + 1
+  end
+
+  return false if parts < 1 or axis < 0 or axis >= from.size
+  volume = offset_volume(from)
+  volume == offset_volume(to) and i >= 0 and i < volume
+end
+
+## A law with a precondition: where `split_landing_valid` holds and ml's `split_landing` finds an axis of `to` for a
+## split of `from` along `axis` over `parts` devices, element `i` lies on the same device before and after the
+## reshape. Without the checks of `split_landing` that both lengths split evenly the law is false: `[2, 3, 2]` to
+## `[2, 6]` along axis 1 over 2 devices moves element 2 from device 1 to device 0.
+def split_landing_keeps_device(from: List[Int], to: List[Int], axis: Int, parts: Int, i: Int) -> Bool
+  at = ShapeRules.split_landing(from, to, axis, parts)
+  return true if at < 0
+  split_holder(to, at, parts, i) == split_holder(from, axis, parts, i)
+end

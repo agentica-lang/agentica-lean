@@ -194,6 +194,16 @@ negate_ml_half witness \
   '∃ (shape index : List AInt), Agentica.Ml.Tensor.ShapeRules.Laws.offset_valid shape index = .ok false' \
   '∃ (shape index : List AInt), Agentica.Ml.Tensor.ShapeRules.Laws.offset_valid shape index = .ok true' \
   Agentica.Ml.Tensor.ShapeRules.Proofs.OffsetRange offset_in_range
+negate_ml_half implication \
+  'split_landing_keeps_device «from» to axis parts i = \.ok true' \
+  'split_landing_keeps_device «from» to axis parts i = .ok false' \
+  'split_landing_keeps_device «from» to axis parts i = .ok true' \
+  Agentica.Ml.Tensor.ShapeRules.Proofs.SplitLanding split_landing_keeps_device
+negate_ml_half witness \
+  '∃ («from» to : List AInt) (axis parts i : AInt), Agentica\.Ml\.Tensor\.ShapeRules\.Laws\.split_landing_valid «from» to axis parts i = \.ok true' \
+  '∃ («from» to : List AInt) (axis parts i : AInt), Agentica.Ml.Tensor.ShapeRules.Laws.split_landing_valid «from» to axis parts i = .ok false' \
+  '∃ («from» to : List AInt) (axis parts i : AInt), Agentica.Ml.Tensor.ShapeRules.Laws.split_landing_valid «from» to axis parts i = .ok true' \
+  Agentica.Ml.Tensor.ShapeRules.Proofs.SplitLanding split_landing_keeps_device
 cp Agentica/Ml/Tensor/ShapeRules/Laws.lean "$ml_law"
 
 # 8. Make the cutoff of `volume` reachable: a precondition that lets `-1`

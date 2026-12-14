@@ -33,6 +33,8 @@ SHAPE_ARGS = {
   "hc_down_inject_splits": "liii", "splits_cover?": "li", "tiled_key_head": "ii", "tiled_key_heads": "ii",
   "tiled_key_head_valid": "ii", "tiled_key_head_in_range": "ii", "ple_table_offset": "ii", "ple_row_bytes": "iii",
   "ple_row_offset": "iii", "ple_bad_head": "lli", "ple_row_id": "iii", "ple_row_ids_valid?": "li",
+  "split_landing": "llii", "split_holder": "liii", "split_landing_valid": "lliii",
+  "split_landing_keeps_device": "lliii", "split_landing_unchecked": "lliii", "split_landing_unchecked_to": "lliii",
 }
 
 def call_add(a: Int, b: Int) -> String = "int #{a + b}"
@@ -474,6 +476,60 @@ def call_volume_matches(shape: List[Int]) -> String = "bool #{ShapeLaws.volume_m
 
 def call_offset_valid(shape: List[Int], index: List[Int]) -> String = "bool #{ShapeLaws.offset_valid(shape, index)}"
 
+def call_split_landing(from: List[Int], to: List[Int], axis: Int, parts: Int) -> String
+  "int #{ShapeRules.split_landing(from, to, axis, parts)}"
+end
+
+def call_split_holder(shape: List[Int], axis: Int, parts: Int, i: Int) -> String
+  "int #{ShapeLaws.split_holder(shape, axis, parts, i)}"
+end
+
+def call_split_landing_valid(from: List[Int], to: List[Int], axis: Int, parts: Int, i: Int) -> String
+  "bool #{ShapeLaws.split_landing_valid(from, to, axis, parts, i)}"
+end
+
+def call_split_landing_keeps_device(from: List[Int], to: List[Int], axis: Int, parts: Int, i: Int) -> String
+  "bool #{ShapeLaws.split_landing_keeps_device(from, to, axis, parts, i)}"
+end
+
+# The law `split_landing_keeps_device` over two planted bugs of `split_landing`: without its check that `from[axis]`
+# splits evenly, and without its check that `to[j]` does. `scripts/lawtest.py --self-test` runs each over the cases of
+# the law and requires it to fail. `planted_landing` is a copy of `split_landing` in `tensor/src/shape_rules.agc` at
+# `ml-commit`: a bump of `ml-commit` that changes `split_landing` changes it too.
+def call_split_landing_unchecked(from: List[Int], to: List[Int], axis: Int, parts: Int, i: Int) -> String
+  at = planted_landing(from, to, axis, parts, false, true)
+  return "bool true" if at < 0
+  "bool #{ShapeLaws.split_holder(to, at, parts, i) == ShapeLaws.split_holder(from, axis, parts, i)}"
+end
+
+def call_split_landing_unchecked_to(from: List[Int], to: List[Int], axis: Int, parts: Int, i: Int) -> String
+  at = planted_landing(from, to, axis, parts, true, false)
+  return "bool true" if at < 0
+  "bool #{ShapeLaws.split_holder(to, at, parts, i) == ShapeLaws.split_holder(from, axis, parts, i)}"
+end
+
+def planted_landing(from: List[Int], to: List[Int], axis: Int, parts: Int, check_from: Bool, check_to: Bool) -> Int
+  return -1 if parts < 1 or axis < 0 or axis >= from.size
+  return -1 if check_from and from[axis] % parts != 0
+  lead = 1
+  for k in 0...axis
+    lead = lead * from[k]
+  end
+
+  held = 1
+  for j in 0...to.size
+    if held == lead and to[j] > 1
+      return -1 if check_to and to[j] % parts != 0
+      return j
+    end
+
+    held = held * to[j]
+    return -1 if held > lead
+  end
+
+  -1
+end
+
 def call_offset_in_range(shape: List[Int], index: List[Int]) -> String
   "bool #{ShapeLaws.offset_in_range(shape, index)}"
 end
@@ -664,6 +720,12 @@ def run_shape_case(name: String, args: List[String]) -> String
     "ple_row_id" -> call_ple_row_id(ints[0], ints[1], ints[2])
     "ple_row_ids_valid?" -> call_ple_row_ids_valid(lists[0], ints[0])
     "dot" -> call_dot(lists[0], lists[1], lists[2], lists[3], ints[0])
+    "split_landing" -> call_split_landing(lists[0], lists[1], ints[0], ints[1])
+    "split_holder" -> call_split_holder(lists[0], ints[0], ints[1], ints[2])
+    "split_landing_valid" -> call_split_landing_valid(lists[0], lists[1], ints[0], ints[1], ints[2])
+    "split_landing_keeps_device" -> call_split_landing_keeps_device(lists[0], lists[1], ints[0], ints[1], ints[2])
+    "split_landing_unchecked" -> call_split_landing_unchecked(lists[0], lists[1], ints[0], ints[1], ints[2])
+    "split_landing_unchecked_to" -> call_split_landing_unchecked_to(lists[0], lists[1], ints[0], ints[1], ints[2])
     _ -> call_broadcast_mismatch(lists[0], lists[1])
   end
 end

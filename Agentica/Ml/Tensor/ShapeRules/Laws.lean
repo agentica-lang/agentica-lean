@@ -4,8 +4,12 @@ import Agentica.Ml.Tensor.TorchShapes
 import Agentica.Prelude.Int
 import Agentica.Prelude.Int.Arith
 import Agentica.Prelude.Int.Compare
+import Agentica.Prelude.Int.Div
+import Agentica.Prelude.Int.Mod
 import Agentica.Prelude.Int.Mul
 import Agentica.Prelude.List
+import Agentica.Prelude.List.Plus
+import Agentica.Prelude.Range
 import Agentica.Prelude.Result
 import Agentica.Prelude.Result.Unwrap
 import Agentica.Prelude.RuntimeError
@@ -66,6 +70,39 @@ def volume_matches (shape : List AInt) : M Bool := do
   let t3 ← Agentica.Ml.Tensor.ShapeRules.Laws.offset_volume shape
   return Agentica.AInt.eq t2 t3
 
+def split_holder (shape : List AInt) (axis parts i : AInt) : M AInt := do
+  let mut after := (Agentica.AInt.ofInt 1)
+  let t1 ← Agentica.AInt.add axis (Agentica.AInt.ofInt 1)
+  for k in Agentica.Range.exclusive t1 (Agentica.List.size shape) do
+    let t2 ← Agentica.List.at shape k
+    after ← Agentica.AInt.mul after t2
+  let t3 ← Agentica.AInt.div i after
+  let t4 ← Agentica.List.at shape axis
+  let t5 ← Agentica.AInt.mod t3 t4
+  let t6 ← Agentica.List.at shape axis
+  let t7 ← Agentica.AInt.div t6 parts
+  Agentica.AInt.div t5 t7
+
+def split_landing_valid («from» to : List AInt) (axis parts i : AInt) : M Bool := do
+  let mut _count := (Agentica.AInt.ofInt 0)
+  for d in Agentica.List.plus «from» to do
+    if Agentica.AInt.lt d (Agentica.AInt.ofInt 1) then
+      return false
+    _count ← Agentica.AInt.add _count (Agentica.AInt.ofInt 1)
+  if (if (if Agentica.AInt.lt parts (Agentica.AInt.ofInt 1) then true else Agentica.AInt.lt axis (Agentica.AInt.ofInt 0)) then true else Agentica.AInt.ge axis (Agentica.List.size «from»)) then
+    return false
+  let volume ← Agentica.Ml.Tensor.ShapeRules.Laws.offset_volume «from»
+  let t1 ← Agentica.Ml.Tensor.ShapeRules.Laws.offset_volume to
+  return (if (if Agentica.AInt.eq volume t1 then Agentica.AInt.ge i (Agentica.AInt.ofInt 0) else false) then Agentica.AInt.lt i volume else false)
+
+def split_landing_keeps_device («from» to : List AInt) (axis parts i : AInt) : M Bool := do
+  let «at» ← Agentica.Ml.Tensor.ShapeRules.split_landing «from» to axis parts
+  if Agentica.AInt.lt «at» (Agentica.AInt.ofInt 0) then
+    return true
+  let t1 ← Agentica.Ml.Tensor.ShapeRules.Laws.split_holder to «at» parts i
+  let t2 ← Agentica.Ml.Tensor.ShapeRules.Laws.split_holder «from» axis parts i
+  return Agentica.AInt.eq t1 t2
+
 /-- The law `tiled_key_head_in_range` under the precondition `tiled_key_head_valid`: if `tiled_key_head_valid` is
 `.ok true` for an input, `tiled_key_head_in_range` is `.ok true` too. A runtime error
 in either is not success. -/
@@ -98,5 +135,16 @@ def volume_matches_law : Prop :=
 `.ok true` for some input, so the law is not vacuous. -/
 def volume_matches_law_witness : Prop :=
   ∃ (shape : List AInt), Agentica.Ml.Tensor.ShapeRules.Laws.volume_valid shape = .ok true
+
+/-- The law `split_landing_keeps_device` under the precondition `split_landing_valid`: if `split_landing_valid` is
+`.ok true` for an input, `split_landing_keeps_device` is `.ok true` too. A runtime error
+in either is not success. -/
+def split_landing_keeps_device_law : Prop :=
+  ∀ («from» to : List AInt) (axis parts i : AInt), Agentica.Ml.Tensor.ShapeRules.Laws.split_landing_valid «from» to axis parts i = .ok true → Agentica.Ml.Tensor.ShapeRules.Laws.split_landing_keeps_device «from» to axis parts i = .ok true
+
+/-- The witness that the precondition `split_landing_valid` of the law `split_landing_keeps_device` is
+`.ok true` for some input, so the law is not vacuous. -/
+def split_landing_keeps_device_law_witness : Prop :=
+  ∃ («from» to : List AInt) (axis parts i : AInt), Agentica.Ml.Tensor.ShapeRules.Laws.split_landing_valid «from» to axis parts i = .ok true
 
 end Agentica.Ml.Tensor.ShapeRules.Laws

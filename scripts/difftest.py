@@ -48,9 +48,13 @@ FUNCTIONS = {
     "ssm_beta_alpha_splits", "hc_down_inject_splits", "splits_cover?", "tiled_key_head",
     "tiled_key_heads", "tiled_key_head_valid", "tiled_key_head_in_range",
     "ple_table_offset", "ple_row_bytes", "ple_row_offset", "ple_bad_head",
-    "ple_row_id", "ple_row_ids_valid?",
+    "ple_row_id", "ple_row_ids_valid?", "split_landing", "split_holder", "split_landing_valid",
+    "split_landing_keeps_device",
 }
 MIN_CASES = 40
+# `call_` functions of diff/run.agc that only `scripts/lawtest.py --self-test`
+# runs: planted bugs, with no cases of their own.
+PLANTED = {"split_landing_unchecked", "split_landing_unchecked_to"}
 # A case whose Lean result is a cutoff (`Agentica.cutoff`, an expression the
 # translation leaves out) is not compared: the VM still runs it, and must give
 # a result. Only these functions reach one (`cutoffs` in translator/main.agc,
