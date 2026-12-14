@@ -984,6 +984,7 @@ def translate_requires(
     |> Analysis.update(path, source)
 
   found = try Analysis.bodies(session, path)
+  outline = try Analysis.outline(session, path)
   job = Lean.Job(
     source: path,
     roots: roots,
@@ -993,7 +994,7 @@ def translate_requires(
     requires: requires,
   )
 
-  Lean.translate(job, found)
+  Lean.translate(job, found, outline)
 end
 
 def body(text: String) -> String
@@ -1037,9 +1038,10 @@ def translate_imports(source: String, dep: String, roots: List[String], imports:
     |> Analysis.update("translator_fixture_dep.agc", dep)
 
   found = try Analysis.bodies(session, path)
+  outline = try Analysis.outline(session, path)
   job = Lean.Job(source: path, roots: roots, path: "Out.lean", namespace: "Agentica.Out", imports: imports)
 
-  Lean.translate(job, found)
+  Lean.translate(job, found, outline)
 end
 
 def refused_imports(
@@ -1053,4 +1055,142 @@ def refused_imports(
     ok(text) -> error("translated:\n#{text}")
     error(e) -> Test.assert(e.message.include?(part), e.message)
   end
+end
+
+def test_writes_structs_enums_and_optional() -> Result[Void]
+  source = <<~AGC
+    struct Pair
+      a: Int
+      b: Optional[Int]
+    end
+
+    enum Pick
+      First
+      Both(Int, Pair)
+    end
+
+    def pick(p: Pair, k: Pick) -> Int
+      case k
+        Pick.First -> return p.a
+        Pick.Both(n, _) -> return n
+      end
+    end
+
+    def second(p: Pair) -> Int
+      case p.b
+        some(v) -> return v
+        none -> return 0
+      end
+    end
+
+    def build(x: Int) -> Int
+      p = Pair(b: none, a: x + 1)
+      q = p.with(b: some(x))
+      pick(q, Pick.Both(x, q)) + second(q)
+    end
+  AGC
+  text = try translate(source, ["build"])
+  start = text.index_of("structure").unwrap_or(0)
+  stop = text.index_of("\n\nend Agentica.Out").unwrap_or(text.length)
+  Test.eq(
+    text.slice(start, stop - start) + "\n",
+    <<~LEAN,
+    structure Pair where
+      a : AInt
+      b : Option AInt
+
+    inductive Pick where
+      | First
+      | Both : AInt → Pair → Pick
+
+    def pick (p : Pair) (k : Pick) : M AInt := do
+      match k with
+      | Pick.First =>
+        return p.a
+      | Pick.Both n _ =>
+        return n
+
+    def second (p : Pair) : M AInt := do
+      match p.b with
+      | some v =>
+        return v
+      | none =>
+        return (Agentica.AInt.ofInt 0)
+
+    def build (x : AInt) : M AInt := do
+      let t1 ← Agentica.AInt.add x (Agentica.AInt.ofInt 1)
+      let p := ({ b := (none : Option AInt), a := t1 } : Pair)
+      let q := { p with b := some x }
+      let t2 ← Agentica.Out.pick q (Pick.Both x q)
+      let t3 ← Agentica.Out.second q
+      Agentica.AInt.add t2 t3
+  LEAN
+  )
+end
+
+def test_refuses_a_field_left_to_its_default() -> Result[Void]
+  source = <<~AGC
+    struct Pair
+      a: Int
+      b: Int = 0
+    end
+
+    def make(x: Int) -> Int = Pair(a: x).b
+  AGC
+  refused(source, ["make"], "make: line 6:27: the default of the field Pair.b is a later step")
+end
+
+def test_refuses_generic_and_private_structs() -> Result[Void]
+  generic = <<~AGC
+    struct Box[T]
+      item: T
+    end
+
+    def item(b: Box[Int]) -> Int = b.item
+  AGC
+  try refused(generic, ["item"], "item: the type Box: generic types are a later step")
+  hidden = <<~AGC
+    struct Hidden
+      a: Int
+
+      private
+
+      b: Int
+    end
+
+    def first(h: Hidden) -> Int = h.a
+  AGC
+  refused(hidden, ["first"], "first: the struct Hidden: private fields are a later step")
+end
+
+def test_refuses_a_type_that_holds_itself() -> Result[Void]
+  source = <<~AGC
+    struct Chain
+      next: Optional[Chain]
+    end
+
+    def ends(c: Chain) -> Bool = c.next.none?
+  AGC
+  refused(source, ["ends"], "a type that holds itself is a later step")
+end
+
+def test_refuses_guards_and_nested_patterns() -> Result[Void]
+  guarded = <<~AGC
+    def sign(v: Optional[Int]) -> Int
+      case v
+        some(n) if n > 0 -> return 1
+        _ -> return 0
+      end
+    end
+  AGC
+  try refused(guarded, ["sign"], "sign: line 3:5: a guard in a case arm is a later step")
+  nested = <<~AGC
+    def deep(v: Optional[Optional[Int]]) -> Int
+      case v
+        some(some(n)) -> return n
+        _ -> return 0
+      end
+    end
+  AGC
+  refused(nested, ["deep"], "deep: line 3:10: a nested pattern is a later step")
 end

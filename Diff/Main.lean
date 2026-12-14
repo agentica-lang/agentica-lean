@@ -728,6 +728,23 @@ def randomCases (seed : UInt64) (count : Nat) : List Case := Id.run do
 
 end Shape
 
+def showOptionM (r : M (Option AInt)) : String :=
+  match r with
+  | .ok (some v) => s!"some {showInt v}"
+  | .ok none => "none"
+  | .error e => s!"halt {e.code}"
+
+/-- The struct, enum and `Optional` functions of `samples/records.agc`, as
+`translator/` writes them (`Agentica/Samples/Records.lean`). -/
+def recordCases (a b c : Int) : List Case :=
+  let (x, y, z) := (AInt.ofInt a, AInt.ofInt b, AInt.ofInt c)
+  [{ fn := "capped", args := [toString a, toString b, toString c],
+     expected := showOptionM (Samples.Records.capped x y z) },
+   { fn := "capped_or", args := [toString a, toString b, toString c],
+     expected := showM (Samples.Records.capped_or x y z) },
+   { fn := "normalize_twice", args := [toString a, toString b],
+     expected := showBoolM (Samples.Records.normalize_twice x y) }]
+
 /-- The fixed cases: the edges of every function. -/
 def fixedCases : List Case := Id.run do
   let mut out : List Case := []
@@ -738,6 +755,7 @@ def fixedCases : List Case := Id.run do
       out := out ++ [intCases "mul" AInt.mul a b]
   for a in edges do
     for b in edges do
+      out := out ++ recordCases a b a
       for (fn, f) in [("add", AInt.add), ("sub", AInt.sub)] ++ mulDiv do
         out := out ++ [intCases fn f a b]
       for (fn, f) in binaryPure do
@@ -862,7 +880,7 @@ def randomCases (seed : UInt64) (perFunction : Nat) : List Case := Id.run do
     let (p, s8) := randomIn s (-20) 80
     let (q, s9) := randomIn s8 (-20) 80
     s := s9
-    out := out ++ loopCases p q
+    out := out ++ loopCases p q ++ recordCases a b n
   return out
 
 def main : IO Unit := do

@@ -105,8 +105,19 @@ all of it.
   `String` is `String`, `Bytes` is a structure around `Array UInt8` with a
   size below `2^63`, `Void` is `Unit`,
   `Optional[T]` is `Option`, and `Result[T]` is the prelude's `Result`: `ok`,
-  or `error` with an `Error` (its kind and message). Structs and enums
-  (step 2) become structures and inductives.
+  or `error` with an `Error` (its kind and message).
+- **Structs and enums.** A struct or enum of the file that a translated
+  function uses becomes a Lean `structure` or `inductive` before the
+  functions, after the types it holds. `Analysis.bodies` has no declarations,
+  so the fields, the payloads and their types come from `Analysis.outline`
+  (the types as written, such as `Optional[Int]`). A field read is `p.x`,
+  `Point(x: a, y: b)` is `({ x := a, y := b } : Point)` with the values in the
+  order written, `p.with(x: a)` is `{ p with x := a }`, and
+  `Shape.Box(w, h)` is `Shape.Box w h`. `some(x)` is `some x` and `none` is
+  `(none : Option T)`. Refused: a construction that leaves a field to its
+  default (the typed tree has no default value), a generic struct or enum, a
+  struct with private fields (the outline does not list them), a type that
+  holds itself, a type of another file, and a named payload.
 - **Runtime errors.** A runtime error halts the program, so it is not a
   `Result`: every translated function returns `M T`, with
   `M := Except RuntimeError`, one constructor per diagnostic code
@@ -119,7 +130,12 @@ all of it.
 - **Order.** Each step that can halt is a `←` in `do` notation, in the order
   the VM evaluates it (left to right). `a or b` is
   `if a then true else b`, so `b` runs only when it does in the VM.
-- **`case`, `Result`, `try`.** `case` is `match`, with the same patterns.
+- **`case`, `Result`, `try`.** A `case` statement over an enum or an
+  `Optional` is a `match`, one arm per arm; the checker makes it cover every
+  variant. A pattern is `_`, `none`, `some(x)` or a variant with its slots
+  (a binding or `_`); a binding the arm does not read is `_`. Refused for now:
+  guards, nested patterns, literal patterns, `ok`/`error` patterns and a
+  `case` as a value.
   `try e` is `match ← e with | .error e => return .error e | .ok v => ...`.
   `return` is `return`.
 - **Literals.** `AInt.ofInt 2`, or `AUInt64.ofInt 255` for a literal the
