@@ -68,7 +68,10 @@ Agentica/        the checked Lean code: Prelude/ (the model of the VM),
                  VHeads (the qwen4exp V head order), Splits (the
                  axis-0 splits of its merged tensors), TiledHeads (the
                  key head of a tiled V head) and Ple (the PLE table
-                 addressing)
+                 addressing); ShortSearch, cchecker's short-rule search
+                 (a model of its definition, not translated), whose
+                 ShortSearch/Trace returns and replays a counterexample
+                 trace when the model blocks
   Std/Binary/Proofs/  theorems about the generated code, by hand
 ml-commit        the agentica-lang/ml commit that Agentica/Ml/ translates
 scripts/ml.sh    puts that commit in vendor/ml (not committed); run it

@@ -243,6 +243,34 @@ LEAN
 fi
 cp Agentica/Ml/Tensor/ShapeRules/Laws.lean "$ml_law"
 
+# 9. Counterexamples are checked against the transition rules: let
+#    `stepMode` stop checking the caller of an edge, and the pin of a trace
+#    that skips an edge (it starts at node 2, not at the start) must then
+#    fail its `decide`.
+trace=$project/Agentica/Model/ShortSearch/Trace.lean
+caller_rule='  if e ∈ prob.edges ∧ e.caller = m.1 then'
+if [ "$(grep -cF "$caller_rule" "$trace")" != 1 ]; then
+  echo "the caller rule of stepMode is not once in $trace"
+  status=1
+else
+  # The line of the `decide` of that pin, after its comment.
+  pin=$(awk '/^-- A path that skips an edge does not replay\./ { found = 1 }
+    found && /^  decide$/ { print NR; exit }' "$trace")
+  sed -i 's/  if e ∈ prob.edges ∧ e.caller = m\.1 then/  if e ∈ prob.edges then/' "$trace"
+  if [ -z "$pin" ]; then
+    echo "the pin of a trace that skips an edge is not in $trace"
+    status=1
+  elif output=$(cd "$project" && lake build Agentica.Model.ShortSearch.Trace 2>&1); then
+    echo "the counterexample pins passed without the caller rule"
+    status=1
+  elif ! grep -Eq "^error: Agentica/Model/ShortSearch/Trace\\.lean:$pin:[0-9]+: Tactic \`decide\` proved that the proposition" <<<"$output"; then
+    echo "expected the pin of a trace that skips an edge (line $pin) to fail without the caller rule"
+    echo "$output"
+    status=1
+  fi
+fi
+cp Agentica/Model/ShortSearch/Trace.lean "$trace"
+
 # Rebuild the clean tree so .lake does not keep the axiom fixture's modules.
 if ! lake build --wfail >/dev/null; then
   echo "the clean tree does not build after the self-tests"

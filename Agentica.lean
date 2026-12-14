@@ -28,6 +28,7 @@ import Agentica.Model.TiledHeads
 import Agentica.Model.VHeads
 import Agentica.Model.Slots
 import Agentica.Model.ShortSearch
+import Agentica.Model.ShortSearch.Trace
 import Agentica.Prelude.Bytes
 import Agentica.Prelude.Cutoff
 import Agentica.Prelude.Bytes.FromList
