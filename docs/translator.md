@@ -242,7 +242,9 @@ def ten_div_mul_law_witness : Prop :=
   and its precondition when it has one, as ordinary `Bool` functions on both
   sides, at the edges of `Int` and at random values (`ten_div_mul` halts at
   `0` with a division by zero, where `small_divisor` is false). A law the
-  translator wrote but the VM refuses shows there.
+  translator wrote but the VM refuses shows there. `scripts/lawtest.py`
+  runs each law on the VM over those inputs and fails where the precondition
+  holds and the law is not `true`.
 
 ## Layout and the `--check` mode
 

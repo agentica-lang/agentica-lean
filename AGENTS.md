@@ -83,10 +83,11 @@ Diff/Main.lean   `lake exe diffcases`: the cases of the differential test,
                  with the Lean results
 diff/run.agc     runs the same cases on agentica
 scripts/difftest.py  runs both and compares
+scripts/lawtest.py   runs every law on agentica over the difftest's inputs
 .github/         CI: elan, `lake build --wfail`, `scripts/check.sh`, the
-                 translator, `scripts/ml.sh`, then the differential test on
-                 the pinned agentica; ci.yml skips a change of only docs/
-                 or Markdown
+                 translator, `scripts/ml.sh`, then the differential test and
+                 the law test on the pinned agentica; ci.yml skips a change
+                 of only docs/ or Markdown
 ```
 
 ## Commands
@@ -105,6 +106,9 @@ scripts/difftest.py  runs both and compares
   `diff/run.agc`, and cases in `Diff/Main.lean`. A translated ml function
   also needs its argument kinds in `SHAPE_ARGS` of `diff/run.agc` (and an
   entry in `FEW_INPUTS` when it has fewer than 40 possible inputs).
+  `scripts/lawtest.py` (with `--self-test`) runs each law of
+  `translator/main.agc` on agentica over the inputs of its cases and of its
+  precondition's; a new law needs those cases and a `call_` function.
   `scripts/builtins_check.py`, run by `scripts/check.sh` with its
   `--self-test`, fails when the three registrations drift: each `Builtin` of
   `translator/lean.agc` must name a definition in `Agentica/Prelude/` in the

@@ -782,10 +782,13 @@ def fixedCases : List Case := Id.run do
       expected := showBoolM (Samples.Loops.sum_empty_range (AInt.ofInt a)) }
   -- The precondition and the law under it at the ends of `Int` and around
   -- them: the precondition is false at the extremes, and the law halts at 0.
-  out := out ++ edges.map fun a =>
+  -- Every input where the precondition holds (1, 2, 5, 10) and some near
+  -- them, so scripts/lawtest.py sees the law at each one.
+  let divisorEdges := edges ++ [5, 10, -5, -10, 20]
+  out := out ++ divisorEdges.map fun a =>
     { fn := "small_divisor", args := [toString a],
       expected := showBoolM (Samples.Loops.small_divisor (AInt.ofInt a)) }
-  out := out ++ edges.map fun a =>
+  out := out ++ divisorEdges.map fun a =>
     { fn := "ten_div_mul", args := [toString a],
       expected := showBoolM (Samples.Loops.ten_div_mul (AInt.ofInt a)) }
   -- A sum that overflows on its last value, up and down.
