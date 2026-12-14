@@ -109,3 +109,16 @@ jobs:
         env:
           REQUIRE_AGENTICA: "1"
         run: python3 scripts/difftest.py --self-test
+
+      # Every law of translator/main.agc on the VM, over the difftest's inputs.
+      - name: Property test of the laws
+        env:
+          REQUIRE_AGENTICA: "1"
+        run: python3 scripts/lawtest.py
+
+      # Planted broken inputs (no laws, a law without cases, a false law, a
+      # vacuous precondition): each must make the test fail.
+      - name: Self-test of the property test
+        env:
+          REQUIRE_AGENTICA: "1"
+        run: python3 scripts/lawtest.py --self-test

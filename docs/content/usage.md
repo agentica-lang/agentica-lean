@@ -55,3 +55,4 @@ python3 scripts/difftest.py --self-test
 - The test runs the same cases on the `agentica` binary and on the Lean prelude (`lake exe diffcases`). It compares the values and the diagnostic codes.
 - `AGENTICA` names the binary. Without it, the script uses `agentica` on your `PATH`. If neither is there, the test skips. `REQUIRE_AGENTICA=1` makes that a failure, and CI sets it.
 - `--self-test` plants broken inputs and checks that each one fails.
+- `python3 scripts/lawtest.py` runs every law of `translator/main.agc` on the binary, over the inputs of the same cases. A case passes when the law gives `true`; where its precondition is not `true` the case is skipped. It has a `--self-test` too.
