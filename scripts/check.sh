@@ -253,12 +253,18 @@ if [ "$(grep -cF "$caller_rule" "$trace")" != 1 ]; then
   echo "the caller rule of stepMode is not once in $trace"
   status=1
 else
+  # The line of the `decide` of that pin, after its comment.
+  pin=$(awk '/^-- A path that skips an edge does not replay\./ { found = 1 }
+    found && /^  decide$/ { print NR; exit }' "$trace")
   sed -i 's/  if e ∈ prob.edges ∧ e.caller = m\.1 then/  if e ∈ prob.edges then/' "$trace"
-  if output=$(cd "$project" && lake build Agentica.Model.ShortSearch.Trace 2>&1); then
+  if [ -z "$pin" ]; then
+    echo "the pin of a trace that skips an edge is not in $trace"
+    status=1
+  elif output=$(cd "$project" && lake build Agentica.Model.ShortSearch.Trace 2>&1); then
     echo "the counterexample pins passed without the caller rule"
     status=1
-  elif ! grep -Eq '^error: Agentica/Model/ShortSearch/Trace\.lean:[0-9]+:[0-9]+: Tactic `decide` proved that the proposition' <<<"$output"; then
-    echo "expected a counterexample pin to fail without the caller rule"
+  elif ! grep -Eq "^error: Agentica/Model/ShortSearch/Trace\\.lean:$pin:[0-9]+: Tactic \`decide\` proved that the proposition" <<<"$output"; then
+    echo "expected the pin of a trace that skips an edge (line $pin) to fail without the caller rule"
     echo "$output"
     status=1
   fi

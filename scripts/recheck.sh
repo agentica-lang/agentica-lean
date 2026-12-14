@@ -15,7 +15,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-# Lean 4.35.0 with Agentica exports about 63500 (some 2400 of them Agentica.*); fewer
+# Lean 4.35.0 with Agentica exports 63519 (2431 of them Agentica.*); fewer
 # means part of the environment was not checked. Lower it only with a toolchain that has fewer.
 MIN_DECLARATIONS=60000
 # The true theorem of the fixture with what it uses is 38 declarations today;

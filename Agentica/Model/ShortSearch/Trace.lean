@@ -17,6 +17,8 @@ What is proven:
   counterexample to "the problem does not block", and one exists whenever
   it is false.
 - `findTrace_sound`: a trace `findTrace` returns passes `checkTrace`.
+- `findTrace_isSome_eq_blocks`: `findTrace` returns a trace exactly when
+  `blocks` says true, for every problem.
 - `findTrace_eq_none_iff`: for a well-formed problem, `findTrace` returns
   none exactly when nothing blocks, so it returns a counterexample whenever
   there is one.
@@ -300,34 +302,64 @@ theorem findTrace_sound {shorts : List Nat} {prob : Problem} {t : Trace}
       decide_eq_true_eq]
     exact ⟨he, hb⟩
 
-/-- `findTrace` finds a counterexample exactly when the model blocks: for a
-well-formed problem it returns none only when nothing blocks. -/
-theorem findTrace_eq_none_iff {shorts : List Nat} {prob : Problem} (hwf : WellFormed prob) :
-    findTrace shorts prob = none ↔ ¬ ReachBlocking shorts prob := by
+/-- `findTrace` returns a trace exactly when `blocks` says the model blocks,
+for every problem: it closes the same modes to the same bound, and asks
+each the same question of each edge. -/
+theorem findTrace_isSome_eq_blocks (shorts : List Nat) (prob : Problem) :
+    (findTrace shorts prob).isSome = blocks shorts prob := by
+  rw [Bool.eq_iff_iff]
+  unfold blocks
+  rw [← map_fst_tIterate, List.any_map, List.any_eq_true]
   constructor
-  · intro h hrb
-    rw [← blocks_eq_true_iff hwf, blocks, ← map_fst_tIterate, List.any_map,
-      List.any_eq_true] at hrb
-    obtain ⟨x, hx, hb⟩ := hrb
+  · intro h
+    cases ht : findTrace shorts prob with
+    | none => rw [ht] at h; cases h
+    | some t =>
+      unfold findTrace at ht
+      obtain ⟨x, hx, hxt⟩ := List.exists_of_findSome?_eq_some ht
+      cases hf : prob.edges.find? (blocksAt shorts prob x.1) with
+      | none => rw [hf] at hxt; cases hxt
+      | some e =>
+        have hb : blocksAt shorts prob x.1 e = true := List.find?_some hf
+        exact ⟨x, hx, List.any_eq_true.mpr ⟨e, List.mem_of_find?_eq_some hf, hb⟩⟩
+  · rintro ⟨x, hx, hb⟩
     obtain ⟨e, he, heb⟩ := List.any_eq_true.mp hb
     have hfind : (prob.edges.find? (blocksAt shorts prob x.1)).isSome := by
       rw [List.find?_isSome]
       exact ⟨e, he, heb⟩
-    unfold findTrace at h
-    rw [List.findSome?_eq_none_iff] at h
-    have := h x hx
-    rw [Option.map_eq_none_iff] at this
-    rw [this] at hfind
-    cases hfind
-  · intro h
     cases ht : findTrace shorts prob with
-    | none => rfl
-    | some t => exact absurd (checkTrace_iff.mp ⟨t, findTrace_sound ht⟩) h
+    | some t => rfl
+    | none =>
+      unfold findTrace at ht
+      rw [List.findSome?_eq_none_iff] at ht
+      have := ht x hx
+      rw [Option.map_eq_none_iff] at this
+      rw [this] at hfind
+      cases hfind
+
+/-- `findTrace` finds a counterexample exactly when the model blocks: for a
+well-formed problem it returns none only when nothing blocks. (Without
+`WellFormed` the bound of the closure can stop short of a blocking mode:
+see the last pin.) -/
+theorem findTrace_eq_none_iff {shorts : List Nat} {prob : Problem} (hwf : WellFormed prob) :
+    findTrace shorts prob = none ↔ ¬ ReachBlocking shorts prob := by
+  rw [← blocks_eq_true_iff hwf, ← findTrace_isSome_eq_blocks, Option.isSome_iff_ne_none,
+    Classical.not_not]
 
 /-! ### Pins
 
 The counterexamples of the blocking pins of `ShortSearch.lean`, and traces
-that the transition rules reject. -/
+that the transition rules reject. Each rejected trace fails its `decide`
+when one check of the replay is dropped:
+
+- the path that skips an edge, when `stepMode` drops the caller check
+  (`scripts/check.sh` makes this mutation);
+- the last edge that is not in the problem, when `checkTrace` drops its
+  membership check;
+- the last edge that does not start where the path ends, when `blocksAt`
+  drops its caller check;
+- the path edge that is not in the problem, when `stepMode` drops its
+  membership check. -/
 
 /-- The multi-caller graph: H (3) is reached short through 1 and on a big
 edge through 2, and its own take on the untellable class blocks when it is
@@ -357,6 +389,15 @@ example : checkTrace [1] multiCaller
 -- would block on it.
 example : checkTrace [1] multiCaller ⟨[], ⟨0, 4, [2], false, false⟩⟩ = false := by
   decide
+-- The last edge must start where the path ends: H's take does not block
+-- at the start mode.
+example : checkTrace [1] multiCaller ⟨[], ⟨3, 4, [0], true, true⟩⟩ = false := by
+  decide
+-- An edge of the path must be an edge of the problem: there is no edge
+-- from 0 to 3.
+example : checkTrace [1] multiCaller
+    ⟨[⟨0, 3, [2], false, false⟩], ⟨3, 4, [0], true, true⟩⟩ = false := by
+  decide
 
 /-- The short route alone: clean, so no counterexample. -/
 example : findTrace [1] ⟨0, [0, 1, 3, 4], [0, 1, 3],
@@ -375,6 +416,19 @@ leave the suppressed mode. -/
 example : findTrace [1] ⟨0, [0, 1, 2], [0, 1],
     [⟨0, 1, [1], false, false⟩, ⟨1, 1, [], false, false⟩, ⟨1, 2, [0], true, true⟩]⟩ =
     some ⟨[⟨0, 1, [1], false, false⟩, ⟨1, 1, [], false, false⟩], ⟨1, 2, [0], true, true⟩⟩ := by
+  decide
+
+/-- `WellFormed` matters: no node is listed, so the closure stops after one
+step, before the blocking edge from 2, and `findTrace` returns none. The
+model blocks there all the same, as the trace that `checkTrace` passes
+shows. -/
+def unlisted : Problem :=
+  ⟨0, [], [0, 1, 2],
+    [⟨0, 1, [], false, false⟩, ⟨1, 2, [], false, false⟩, ⟨2, 3, [2], false, false⟩]⟩
+
+example : findTrace [1] unlisted = none := by decide
+example : checkTrace [1] unlisted
+    ⟨[⟨0, 1, [], false, false⟩, ⟨1, 2, [], false, false⟩], ⟨2, 3, [2], false, false⟩⟩ = true := by
   decide
 
 end Agentica.Model.ShortSearch
