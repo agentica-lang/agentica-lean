@@ -142,7 +142,13 @@ negate_half witness \
 cp Agentica/Samples/Loops.lean "$law"
 
 # 7. Negate each half of each law with a precondition over ml's ShapeRules in
-#    the same temporary project, restoring the translation between them.
+#    the same temporary project, restoring the translation between them. The
+#    optional last argument is the message the hand proof must fail with (the
+#    `rfl` of the negated half, unless given). The first error of the proof
+#    file must be inside the theorem of that half (`<law>_law_holds` or
+#    `<law>_law_witness_holds`) and have that message: an error elsewhere in
+#    the file is not the negated half. Later errors are allowed (a proof by
+#    cases fails in each case, and a corollary of the law fails after it).
 ml_law=$project/Agentica/Ml/Tensor/ShapeRules/Laws.lean
 negate_ml_half() {
   description=$1
@@ -151,8 +157,18 @@ negate_ml_half() {
   statement=$4
   proof_module=$5
   law=$6
+  failure=${7:-'Tactic `rfl` failed:'}
   proof_path="$(echo "$proof_module" | tr . /).lean"
   proof_path_re=$(echo "$proof_path" | sed 's/\./\\./g')
+  if [ "$description" = implication ]; then theorem="${law}_law_holds"; else theorem="${law}_law_witness_holds"; fi
+  first=$(grep -n "^theorem $theorem " "$proof_path" | head -1 | cut -d: -f1)
+  if [ -z "$first" ]; then
+    echo "the theorem $theorem is not in $proof_path"
+    status=1
+    return
+  fi
+  last=$(awk -v s="$first" 'NR > s && (/^theorem / || /^\/--/ || /^end /) { print NR - 1; exit }' "$proof_path")
+  last=${last:-$(wc -l <"$proof_path")}
   cp Agentica/Ml/Tensor/ShapeRules/Laws.lean "$ml_law"
   if ! grep -qF "$statement" "$ml_law"; then
     echo "the $description $statement is not in $ml_law"
@@ -167,10 +183,23 @@ negate_ml_half() {
   elif output=$(cd "$project" && lake build "$proof_module" 2>&1); then
     echo "the proof of $law passed a negated $description"
     status=1
-  elif ! grep -Eq "^error: $proof_path_re:[0-9]+:[0-9]+: Tactic \`rfl\` failed:" <<<"$output"; then
-    echo "expected the negated $description of $law to fail in the hand proof"
-    echo "$output"
-    status=1
+  else
+    errors=$(grep -E "^error: $proof_path_re:[0-9]+:[0-9]+:" <<<"$output" || true)
+    first_error=$(head -1 <<<"$errors")
+    where=$(sed -nE 's/^error: [^:]+:([0-9]+):[0-9]+:.*/\1/p' <<<"$first_error")
+    if [ -z "$where" ]; then
+      echo "expected the negated $description of $law to fail in $proof_path"
+      echo "$output"
+      status=1
+    elif [ "$where" -lt "$first" ] || [ "$where" -gt "$last" ]; then
+      echo "the first error of the negated $description of $law is at line $where, outside $theorem ($first-$last)"
+      echo "$output"
+      status=1
+    elif ! grep -Eq "^error: $proof_path_re:[0-9]+:[0-9]+: $failure" <<<"$first_error"; then
+      echo "expected the negated $description of $law to fail with $failure"
+      echo "$output"
+      status=1
+    fi
   fi
 }
 
@@ -204,11 +233,71 @@ negate_ml_half witness \
   '∃ («from» to : List AInt) (axis parts i : AInt), Agentica.Ml.Tensor.ShapeRules.Laws.split_landing_valid «from» to axis parts i = .ok false' \
   '∃ («from» to : List AInt) (axis parts i : AInt), Agentica.Ml.Tensor.ShapeRules.Laws.split_landing_valid «from» to axis parts i = .ok true' \
   Agentica.Ml.Tensor.ShapeRules.Proofs.SplitLanding split_landing_keeps_device
+negate_ml_half implication \
+  'windowed_length_counts length kernel stride padding = \.ok true' \
+  'windowed_length_counts length kernel stride padding = .ok false' \
+  'windowed_length_counts length kernel stride padding = .ok true' \
+  Agentica.Ml.Tensor.ShapeRules.Proofs.Window windowed_length_counts 'Type mismatch'
+negate_ml_half witness \
+  '∃ (length kernel stride padding : AInt), Agentica\.Ml\.Tensor\.ShapeRules\.Laws\.window_valid length kernel stride padding = \.ok true' \
+  '∃ (length kernel stride padding : AInt), Agentica.Ml.Tensor.ShapeRules.Laws.window_valid length kernel stride padding = .ok false' \
+  '∃ (length kernel stride padding : AInt), Agentica.Ml.Tensor.ShapeRules.Laws.window_valid length kernel stride padding = .ok true' \
+  Agentica.Ml.Tensor.ShapeRules.Proofs.Window windowed_length_counts 'Application type mismatch'
+negate_ml_half implication \
+  'volume_exact shape = \.ok true' \
+  'volume_exact shape = .ok false' \
+  'volume_exact shape = .ok true' \
+  Agentica.Ml.Tensor.ShapeRules.Proofs.Volume volume_exact 'unsolved goals'
+negate_ml_half witness \
+  '∃ (shape : List AInt), Agentica\.Ml\.Tensor\.ShapeRules\.Laws\.volume_fits shape = \.ok true' \
+  '∃ (shape : List AInt), Agentica.Ml.Tensor.ShapeRules.Laws.volume_fits shape = .ok false' \
+  '∃ (shape : List AInt), Agentica.Ml.Tensor.ShapeRules.Laws.volume_fits shape = .ok true' \
+  Agentica.Ml.Tensor.ShapeRules.Proofs.Volume volume_exact 'Application type mismatch'
+negate_ml_half implication \
+  'conv1d_shape_counts shape out_channels kernel stride padding = \.ok true' \
+  'conv1d_shape_counts shape out_channels kernel stride padding = .ok false' \
+  'conv1d_shape_counts shape out_channels kernel stride padding = .ok true' \
+  Agentica.Ml.Tensor.ShapeRules.Proofs.WindowShapes conv1d_shape_counts 'unsolved goals'
+negate_ml_half witness \
+  '∃ (shape : List AInt) (out_channels kernel stride padding : AInt), Agentica\.Ml\.Tensor\.ShapeRules\.Laws\.conv1d_valid shape out_channels kernel stride padding = \.ok true' \
+  '∃ (shape : List AInt) (out_channels kernel stride padding : AInt), Agentica.Ml.Tensor.ShapeRules.Laws.conv1d_valid shape out_channels kernel stride padding = .ok false' \
+  '∃ (shape : List AInt) (out_channels kernel stride padding : AInt), Agentica.Ml.Tensor.ShapeRules.Laws.conv1d_valid shape out_channels kernel stride padding = .ok true' \
+  Agentica.Ml.Tensor.ShapeRules.Proofs.WindowShapes conv1d_shape_counts 'Application type mismatch'
+negate_ml_half implication \
+  'conv2d_shape_counts shape out_channels kh kw stride padding = \.ok true' \
+  'conv2d_shape_counts shape out_channels kh kw stride padding = .ok false' \
+  'conv2d_shape_counts shape out_channels kh kw stride padding = .ok true' \
+  Agentica.Ml.Tensor.ShapeRules.Proofs.WindowShapes conv2d_shape_counts 'unsolved goals'
+negate_ml_half witness \
+  '∃ (shape : List AInt) (out_channels kh kw stride padding : AInt), Agentica\.Ml\.Tensor\.ShapeRules\.Laws\.conv2d_valid shape out_channels kh kw stride padding = \.ok true' \
+  '∃ (shape : List AInt) (out_channels kh kw stride padding : AInt), Agentica.Ml.Tensor.ShapeRules.Laws.conv2d_valid shape out_channels kh kw stride padding = .ok false' \
+  '∃ (shape : List AInt) (out_channels kh kw stride padding : AInt), Agentica.Ml.Tensor.ShapeRules.Laws.conv2d_valid shape out_channels kh kw stride padding = .ok true' \
+  Agentica.Ml.Tensor.ShapeRules.Proofs.WindowShapes conv2d_shape_counts 'Application type mismatch'
+negate_ml_half implication \
+  'avg_pool1d_shape_counts shape kernel stride padding = \.ok true' \
+  'avg_pool1d_shape_counts shape kernel stride padding = .ok false' \
+  'avg_pool1d_shape_counts shape kernel stride padding = .ok true' \
+  Agentica.Ml.Tensor.ShapeRules.Proofs.WindowShapes avg_pool1d_shape_counts 'unsolved goals'
+negate_ml_half witness \
+  '∃ (shape : List AInt) (kernel stride padding : AInt), Agentica\.Ml\.Tensor\.ShapeRules\.Laws\.window1d_valid shape kernel stride padding = \.ok true' \
+  '∃ (shape : List AInt) (kernel stride padding : AInt), Agentica.Ml.Tensor.ShapeRules.Laws.window1d_valid shape kernel stride padding = .ok false' \
+  '∃ (shape : List AInt) (kernel stride padding : AInt), Agentica.Ml.Tensor.ShapeRules.Laws.window1d_valid shape kernel stride padding = .ok true' \
+  Agentica.Ml.Tensor.ShapeRules.Proofs.WindowShapes avg_pool1d_shape_counts 'Application type mismatch'
+negate_ml_half implication \
+  'pool2d_shape_counts shape kernel stride padding = \.ok true' \
+  'pool2d_shape_counts shape kernel stride padding = .ok false' \
+  'pool2d_shape_counts shape kernel stride padding = .ok true' \
+  Agentica.Ml.Tensor.ShapeRules.Proofs.WindowShapes pool2d_shape_counts 'unsolved goals'
+negate_ml_half witness \
+  '∃ (shape : List AInt) (kernel stride padding : AInt), Agentica\.Ml\.Tensor\.ShapeRules\.Laws\.pool2d_valid shape kernel stride padding = \.ok true' \
+  '∃ (shape : List AInt) (kernel stride padding : AInt), Agentica.Ml.Tensor.ShapeRules.Laws.pool2d_valid shape kernel stride padding = .ok false' \
+  '∃ (shape : List AInt) (kernel stride padding : AInt), Agentica.Ml.Tensor.ShapeRules.Laws.pool2d_valid shape kernel stride padding = .ok true' \
+  Agentica.Ml.Tensor.ShapeRules.Proofs.WindowShapes pool2d_shape_counts 'Application type mismatch'
 cp Agentica/Ml/Tensor/ShapeRules/Laws.lean "$ml_law"
 
 # 8. Make the cutoff of `volume` reachable: a precondition that lets `-1`
-#    through (`d < -1` in place of `d < 0`) holds at `[-1, -1]`, where `volume`
-#    reaches its cutoff. The translation must still build, and the law must
+#    through (`d < -1` in place of `d < 0` in `volume_fits`) holds at `[-1, -1]`,
+#    where `volume` reaches its cutoff. The translation must still build, and the law must
 #    then be provably false (its value there is `.error .cutoff`, not
 #    `.ok true`): `VolumeCut.lean` is the test. The hand proof must fail too,
 #    but that only shows it does not survive a changed guard: it states the
@@ -224,10 +313,10 @@ import Agentica.Ml.Tensor.ShapeRules.Laws
 
 namespace Agentica.Ml.Tensor.ShapeRules.Laws
 
-theorem volume_matches_law_false : ¬ volume_matches_law := by
+theorem volume_exact_law_false : ¬ volume_exact_law := by
   intro h
   have h1 := h [AInt.ofInt (-1), AInt.ofInt (-1)] rfl
-  have h2 : volume_matches [AInt.ofInt (-1), AInt.ofInt (-1)] = .error .cutoff := rfl
+  have h2 : volume_exact [AInt.ofInt (-1), AInt.ofInt (-1)] = .error .cutoff := rfl
   rw [h2] at h1
   cases h1
 
@@ -238,11 +327,11 @@ LEAN
     echo "$output"
     status=1
   elif ! output=$(cd "$project" && lake env lean Agentica/Ml/Tensor/ShapeRules/Proofs/VolumeCut.lean 2>&1); then
-    echo "the law volume_matches with a reachable cutoff is not provably false"
+    echo "the law volume_exact with a reachable cutoff is not provably false"
     echo "$output"
     status=1
   elif output=$(cd "$project" && lake build Agentica.Ml.Tensor.ShapeRules.Proofs.Volume 2>&1); then
-    echo "the proof of volume_matches passed with a reachable cutoff"
+    echo "the proof of volume_exact passed with a reachable cutoff"
     status=1
   elif ! grep -Eq '^error: Agentica/Ml/Tensor/ShapeRules/Proofs/Volume\.lean:[0-9]+:[0-9]+:' <<<"$output"; then
     echo "expected the reachable cutoff to fail in the hand proof"

@@ -38,7 +38,7 @@ It writes a Lean definition for each function that a job names, and for each fun
 
 A job can name the place of an expression the translator refuses as a cutoff of one function (`cutoffs` in `translator/main.agc`). The translation writes `Agentica.cutoff` there: an outcome that is not `.ok` and not a VM error. So no theorem passes a path that reaches it, and a proof about the function must show its guards keep the inputs away from it. The VM still runs the real expression, and the differential test does not compare a case that reaches a cutoff in Lean.
 
-An example is `volume` of ml's `torch_shapes.agc`: the message of a negative dimension interpolates a `List`. The law `volume_matches` proves that message is not reached when no dimension is negative.
+An example is `volume` of ml's `shapes.agc`: the messages of a negative dimension and of a product past `Int.MAX` interpolate a `List`. Both are the VM's `error`, never a halt (`volume_not_halts`), and the law `volume_exact` keeps its precondition away from them.
 
 ## What the Lean looks like
 

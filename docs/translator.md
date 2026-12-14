@@ -146,13 +146,18 @@ all of it.
   cut expression is trusted: the VM still runs it, and `scripts/difftest.py`
   does not compare a case whose Lean result is a cutoff (only in the
   functions of `CUTOFF_FUNCTIONS`; one anywhere else is a harness error).
-  `volume` of ml's `torch_shapes.agc` has one, in the message of a negative
-  dimension, which interpolates a `List`; `volume_matches` of
-  `ml/shape_laws.agc` proves it unreached under its precondition
-  (`Agentica/Ml/Tensor/ShapeRules/Proofs/Volume.lean`). `scripts/check.sh`
-  lets a negative dimension through the precondition: the law is then proved
-  false, since `volume` gives `.error .cutoff` (the hand proof also fails,
-  but only because it states the guard's text). A hand theorem about a
+  `volume` of ml's `shapes.agc` has two, in the messages of a negative
+  dimension and of a product past `Int.MAX`, which interpolate a `List`. They
+  are reachable, and they are the VM's `error`, never a halt:
+  `volume_not_halts` and `volume_spec` of
+  `Agentica/Ml/Tensor/ShapeRules/Proofs/Volume.lean` say so, and difftest
+  checks each cutoff case against a Python oracle of the two messages (the
+  `volume_error` of `scripts/difftest.py`). The law `volume_exact` of
+  `ml/shape_laws.agc` keeps its precondition `volume_fits` away from both.
+  `scripts/check.sh` lets a negative dimension through that precondition: the
+  law is then proved false, since `volume` gives `.error .cutoff` (the hand
+  proof also fails, but only because it states the guard's text). A hand
+  theorem about a
   function that reaches a cutoff must not state `r ≠ .ok v` or
   `¬ r = .ok v`, and must not take `r = .ok v` as a hypothesis on a path
   that can reach the cutoff: those hold at a cutoff while the VM may give
@@ -216,11 +221,15 @@ design fixes:
   module): a call to a function of that file is written by its full name and
   the function is not written again, and a named argument to such a call is
   refused, since the job's file carries no parameter names for it.
-- `Agentica/Ml/Tensor/TorchShapes.lean` is from ml's `tensor/src/torch_shapes.agc`
-  at `ml-commit`. At ml main that file is gone: `volume` moved to
-  `tensor/src/shapes.agc`, with an overflow check and a second `List`
-  interpolation (ml#671). A bump of `ml-commit` past ml#671 must move this job
-  and the `LINE:COLUMN` of its cutoff. `scripts/ml-drift.sh` watches only
-  `shape_rules.agc`.
+- `Agentica/Ml/Tensor/Shapes.lean` is from ml's `tensor/src/shapes.agc` and
+  `Agentica/Ml/Tensor/Window.lean` from `tensor/src/tensor.agc`, both at
+  `ml-commit`. `check_window` and `check_window_fits` are private to
+  `tensor.agc`, so a law file cannot call them: `ml/shape_laws.agc` writes
+  `window_valid`, a stricter copy of the guards (it adds `kernel >= 0` and
+  `length + 2 * padding - kernel < Int.MAX`), and `window_valid_iff_guards`
+  links it to the translated functions. A change of the `LINE:COLUMN` of a cutoff in
+  `shapes.agc` moves the job. `scripts/ml-drift.sh` watches `shape_rules.agc`
+  and `shapes.agc` whole, and from `tensor.agc` only the text of
+  `check_window` and `check_window_fits`.
 - `--check` translates again in memory and exits 1 naming each stale file. CI
   runs it with the pinned release.

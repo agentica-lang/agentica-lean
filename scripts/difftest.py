@@ -14,6 +14,7 @@ unless `REQUIRE_AGENTICA=1` (CI), which makes it fail.
 """
 
 import json
+import math
 import os
 import shutil
 import subprocess
@@ -36,7 +37,7 @@ FUNCTIONS = {
     "list_plus", "list_set", "list_reverse", "list_include", "sum_range", "count_even",
     "first_above", "walk", "prefix_sums", "index_of", "unique_reversed", "bump", "sum_empty_range",
     "small_divisor", "ten_div_mul", "member", "length_of", "member_agrees",
-    "capped", "capped_or", "normalize_twice", "build_order", "volume", "volume_valid", "volume_matches",
+    "capped", "capped_or", "normalize_twice", "build_order", "volume", "volume_fits", "volume_exact",
     "count_inclusive", "grow", "twice", "pairs_to", "walk_from", "mul", "div", "mod",
     "gqa_group", "gqa_kv_head", "gqa_folded_query", "gqa_scores_shape", "gqa_full_scores",
     "gqa_context_shape", "gqa_batch_dims", "folded_index", "offset", "offset_volume", "offset_valid",
@@ -49,12 +50,15 @@ FUNCTIONS = {
     "tiled_key_heads", "tiled_key_head_valid", "tiled_key_head_in_range",
     "ple_table_offset", "ple_row_bytes", "ple_row_offset", "ple_bad_head",
     "ple_row_id", "ple_row_ids_valid?", "split_landing", "split_holder", "split_landing_valid",
-    "split_landing_keeps_device",
+    "split_landing_keeps_device", "windowed_length", "window_valid", "windowed_length_counts",
+    "conv1d_output_shape", "avg_pool1d_output_shape", "conv2d_output_shape", "pool2d_output_shape",
+    "window1d_valid", "conv1d_valid", "conv1d_shape_counts", "avg_pool1d_shape_counts", "window2d_valid",
+    "conv2d_valid", "conv2d_shape_counts", "pool2d_valid", "pool2d_shape_counts",
 }
 MIN_CASES = 40
 # `call_` functions of diff/run.agc that only `scripts/lawtest.py --self-test`
 # runs: planted bugs, with no cases of their own.
-PLANTED = {"split_landing_unchecked", "split_landing_unchecked_to"}
+PLANTED = {"split_landing_unchecked", "split_landing_unchecked_to", "window_valid_unguarded", "volume_nonneg"}
 # A case whose Lean result is a cutoff (`Agentica.cutoff`, an expression the
 # translation leaves out) is not compared: the VM still runs it, and must give
 # a result. Only these functions reach one (`cutoffs` in translator/main.agc,
@@ -62,10 +66,24 @@ PLANTED = {"split_landing_unchecked", "split_landing_unchecked_to"}
 # error, and so is an entry here with no case at a cutoff. MIN_CASES counts
 # only the cases that are compared.
 CUTOFF = "halt CUTOFF"
-CUTOFF_FUNCTIONS = {"volume", "volume_matches"}
+CUTOFF_FUNCTIONS = {"volume", "volume_exact"}
+INT_MAX = 2**63 - 1
+VOLUME_ERROR_KIND = "error"
 # Functions with fewer possible inputs than MIN_CASES: every input is a case.
 FEW_INPUTS = {"gqa_batch_dims": 1, "matmul_lhs_contract": 1, "matmul_rhs_contract": 2,
               "slot_write_axes": 1}
+
+def volume_error(args: str) -> str | None:
+    """The `error` kind and message that `volume` (ml's `shapes.agc`) gives for the shape `args`, from Python's
+    exact integers: a negative dimension, or a product past `Int.MAX`. None when the shape has a volume."""
+    dims = [] if args == "-" else [int(d) for d in args.split(",")]
+    shown = "[" + ", ".join(map(str, dims)) + "]"
+    if any(d < 0 for d in dims):
+        return f"a shape holds no negative dimension, got {shown}"
+    if math.prod(dims) > INT_MAX:
+        return f"a shape of {shown} holds more elements than an Int counts"
+    return None
+
 
 # The functions of diff/run.agc. A halt is a result only when the first of
 # them on the stack (from the top; frames of std/ come before) is a `call_`
@@ -73,7 +91,7 @@ FEW_INPUTS = {"gqa_batch_dims": 1, "matmul_lhs_contract": 1, "matmul_rhs_contrac
 HARNESS = {
     "main", "run_case", "arity", "takes_bytes", "parse_bytes", "result_text", "bytes_text", "error_text",
     "parse_ints", "run_list_case", "result_bytes_text", "run_ints_case", "ints_text",
-    "run_shape_case", "dot_values",
+    "run_shape_case", "dot_values", "run_line",
 }
 PROGRAM = "diff/run.agc"
 
@@ -187,6 +205,16 @@ def compare(agentica: str, text: str) -> int:
         if expected == CUTOFF:
             if id_ not in actual:
                 raise HarnessError(f"case {id_}: no VM result at a cutoff")
+            if fn == "volume":
+                # The cutoff is a message the translation leaves out: the VM must give that `error`, never a halt.
+                message = volume_error(args)
+                want = None if message is None else f"error {VOLUME_ERROR_KIND} {message}"
+                if got != want:
+                    failures += 1
+                    print(f"case {id_}: {fn}({args.replace(' ', ', ')})")
+                    print(f"  Python: {want}")
+                    print(f"  VM:     {got}")
+                    continue
             cut += 1
             continue
         if got != expected:
@@ -260,6 +288,18 @@ def self_test(agentica: str, text: str) -> int:
         return "".join(line for line in lines
                        if not (line.split("\t")[1] == "volume" and line.rstrip("\n").endswith(CUTOFF)))
 
+    def planted_volume_cutoff(shape: str) -> str:
+        # The first `volume` case at a cutoff, run on `shape` instead: the VM
+        # answer must be the one Python computes for it, so a shape that fits
+        # (the VM gives `ok`) fails.
+        out = list(lines)
+        for k, line in enumerate(out):
+            id_, fn, args, expected = line.rstrip("\n").split("\t")
+            if fn == "volume" and expected == CUTOFF:
+                out[k] = "\t".join([id_, fn, shape, expected]) + "\n"
+                return "".join(out)
+        raise AssertionError("no volume case at a cutoff")
+
     def planted_halt(function: str, expected: str) -> tuple[bool, str]:
         # A halt in `function` of a program other than diff/run.agc: the run
         # must be refused, naming that frame.
@@ -296,6 +336,7 @@ def self_test(agentica: str, text: str) -> int:
         ("a wrong error kind", planted_wrong_kind(), None),
         ("a false law", planted_false_law(), None),
         ("a cutoff in a function without one", planted_cutoff(), "a cutoff in add"),
+        ("a volume cutoff whose shape fits", planted_volume_cutoff("2,3"), None),
         ("a cutoff function with no case at a cutoff", planted_no_cutoff(), "no case at a cutoff for ['volume']"),
     ]
     bad = 0

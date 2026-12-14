@@ -346,6 +346,7 @@ def bytesCases (b : List UInt8) (i : Int) : List Case :=
 namespace Shape
 
 open Agentica.Ml.Tensor.ShapeRules
+open Agentica.Ml.Tensor
 
 def ints (xs : List Int) : List AInt := xs.map AInt.ofInt
 
@@ -354,15 +355,90 @@ def int (n : Int) : AInt := AInt.ofInt n
 def mk (fn : String) (args : List String) (expected : String) : Case :=
   { fn := fn, args := args, expected := expected }
 
-/-- `volume` of ml's libtorch backend and its law. A negative dimension
-reaches the cutoff of `volume` (`halt CUTOFF`), which `scripts/difftest.py`
-does not compare. -/
+/-- `volume` of ml's `shapes.agc`, its precondition and its law. A negative
+dimension and a product past `Int.MAX` reach the two cutoffs of `volume`
+(`halt CUTOFF`), which `scripts/difftest.py` does not compare with Lean but
+checks against Python's exact integers. -/
 def volumeCases (s : List Int) : List Case :=
-  [mk "volume" [showInts s] (showResult (Agentica.Ml.Tensor.TorchShapes.volume (ints s))),
-   mk "volume_valid" [showInts s]
-     (showBoolM (Agentica.Ml.Tensor.ShapeRules.Laws.volume_valid (ints s))),
-   mk "volume_matches" [showInts s]
-     (showBoolM (Agentica.Ml.Tensor.ShapeRules.Laws.volume_matches (ints s)))]
+  [mk "volume" [showInts s] (showResult (Agentica.Ml.Tensor.Shapes.volume (ints s))),
+   mk "volume_fits" [showInts s]
+     (showBoolM (Agentica.Ml.Tensor.ShapeRules.Laws.volume_fits (ints s))),
+   mk "volume_exact" [showInts s]
+     (showBoolM (Agentica.Ml.Tensor.ShapeRules.Laws.volume_exact (ints s)))]
+
+/-- Shapes around the edge of `Int.MAX`: products that just fit, that just
+overflow, a zero after an overflowing prefix (`offset_volume` halts, `volume`
+gives 0), and a negative dimension before and after. -/
+def volumeEdgeShapes : List (List Int) :=
+  [[3037000499, 3037000499], [3037000500, 3037000500], [4294967296, 2147483647], [4294967296, 2147483648],
+   [4611686018427387903, 2], [4611686018427387904, 2], [intMax, 1], [1, intMax], [intMax, intMax, 0],
+   [0, intMax, intMax], [3, 3074457345618258602], [3, 3074457345618258603], [2, 2, 2305843009213693952],
+   [2, 2, 2305843009213693951], [-1, 0], [0, -1], [intMax, intMax, -1], [1, 1, 1, 1], [7, 0, 5, 0]]
+
+/-- The window arithmetic of a length `l`, kernel `k`, stride `s` and padding
+`p`: the count, its precondition and its law. No range is built from them. -/
+def windowArith (l k s p : Int) : List Case :=
+  let a := [toString l, toString k, toString s, toString p]
+  [mk "windowed_length" a
+     (showM (Agentica.Ml.Tensor.Shapes.windowed_length (int l) (int k) (int s) (int p))),
+   mk "window_valid" a
+     (showBoolM (Agentica.Ml.Tensor.ShapeRules.Laws.window_valid (int l) (int k) (int s) (int p))),
+   mk "windowed_length_counts" a
+     (showBoolM (Agentica.Ml.Tensor.ShapeRules.Laws.windowed_length_counts (int l) (int k) (int s) (int p)))]
+
+/-- The output shapes of a `conv1d`, `avg_pool1d`, `conv2d` and `pool2d` over
+`shape`, with their preconditions and laws. The `conv2d` kernel is `k` by
+`k + 1`. A shape has at most four axes, so every range is tiny. -/
+def windowShapes (shape : List Int) (oc k s p : Int) : List Case :=
+  let sh := showInts shape
+  let a1 := [sh, toString k, toString s, toString p]
+  let c1 := [sh, toString oc, toString k, toString s, toString p]
+  let kw := k + 1
+  let a2 := [sh, toString k, toString kw, toString s, toString p]
+  let c2 := [sh, toString oc, toString k, toString kw, toString s, toString p]
+  [mk "conv1d_output_shape" c1 (showListM (Shapes.conv1d_output_shape (ints shape) (int oc) (int k) (int s) (int p))),
+   mk "avg_pool1d_output_shape" a1 (showListM (Shapes.avg_pool1d_output_shape (ints shape) (int k) (int s) (int p))),
+   mk "conv2d_output_shape" c2
+     (showListM (Shapes.conv2d_output_shape (ints shape) (int oc) (int k) (int kw) (int s) (int p))),
+   mk "pool2d_output_shape" a1 (showListM (Shapes.pool2d_output_shape (ints shape) (int k) (int s) (int p))),
+   mk "window1d_valid" a1 (showBoolM (Laws.window1d_valid (ints shape) (int k) (int s) (int p))),
+   mk "conv1d_valid" c1 (showBoolM (Laws.conv1d_valid (ints shape) (int oc) (int k) (int s) (int p))),
+   mk "conv1d_shape_counts" c1 (showBoolM (Laws.conv1d_shape_counts (ints shape) (int oc) (int k) (int s) (int p))),
+   mk "avg_pool1d_shape_counts" a1 (showBoolM (Laws.avg_pool1d_shape_counts (ints shape) (int k) (int s) (int p))),
+   mk "window2d_valid" a2 (showBoolM (Laws.window2d_valid (ints shape) (int k) (int kw) (int s) (int p))),
+   mk "conv2d_valid" c2 (showBoolM (Laws.conv2d_valid (ints shape) (int oc) (int k) (int kw) (int s) (int p))),
+   mk "conv2d_shape_counts" c2
+     (showBoolM (Laws.conv2d_shape_counts (ints shape) (int oc) (int k) (int kw) (int s) (int p))),
+   mk "pool2d_valid" a1 (showBoolM (Laws.pool2d_valid (ints shape) (int k) (int s) (int p))),
+   mk "pool2d_shape_counts" a1 (showBoolM (Laws.pool2d_shape_counts (ints shape) (int k) (int s) (int p)))]
+
+/-- Windows: lengths, kernels, strides and paddings around every guard (a
+length of 0 and 1, a kernel past the padded length, a stride of 0, a negative
+padding), then shapes of rank 0 to 4, and the edges of `Int`. -/
+def windowCases : List Case := Id.run do
+  let mut out : List Case := []
+  for l in [-1, 0, 1, 2, 5, 8] do
+    for k in [-1, 0, 1, 2, 3] do
+      for s in [0, 1, 2, 3] do
+        for p in [-1, 0, 2] do
+          out := out ++ windowArith l k s p
+  -- Past `Int.MAX`: the padding doubled, the length plus the padding, the count plus one.
+  for (l, k, s, p) in ([(1, 0, 1, intMax), (1, 0, 1, 4611686018427387904), (intMax, 0, 1, 1), (intMax, 0, 1, 0),
+      (intMax - 1, 0, 1, 0), (intMax, 1, 1, 0), (intMax, 0, intMax, 0), (1, intMax, 1, 0), (1, intMin, 2, 0),
+      (4611686018427387903, 2, 2, 2305843009213693951)] : List (Int × Int × Int × Int)) do
+    out := out ++ windowArith l k s p
+  let shapes : List (List Int) := [[], [7], [2, 5], [1, 2, 9], [2, 3, 4, 5], [1, 2, 8, 8]]
+  for shape in shapes do
+    for oc in [3] do
+      for k in [1, 2, 3] do
+        for s in [1, 2] do
+          for p in [0, 1] do
+            out := out ++ windowShapes shape oc k s p
+  for (shape, oc, k, s, p) in ([([1, 2, intMax], 3, 0, 1, 0), ([2, intMax], 1, 1, 1, 0), ([2, 3, 4, 5], 1, 2, 0, 0),
+      ([2, 3, 4, 5], 1, 2, 1, -1), ([1, 2, 1], 3, 2, 2, 0), ([1, 1, 1, 1], 2, 3, 1, 1)] :
+      List (List Int × Int × Int × Int × Int)) do
+    out := out ++ windowShapes shape oc k s p
+  return out
 
 /-- `split_landing` of a reshape of `f` to `t`, the device of an element
 before and after it, the law and its precondition, at the elements `is`. -/
@@ -652,6 +728,8 @@ def cases : List Case := Id.run do
           (showBoolM (Agentica.Ml.Tensor.ShapeRules.Laws.offset_valid (ints s) (ints ix))),
          mk "offset_in_range" [showInts s, showInts ix]
            (showBoolM (Agentica.Ml.Tensor.ShapeRules.Laws.offset_in_range (ints s) (ints ix)))]
+  for s in volumeEdgeShapes do
+    out := out ++ volumeCases s
   let qs : List (List Int) := [[1, 8, 4, 16], [2, 6, 3, 5], [1, 4, 2, 8], [3, 12, 2, 7], [1, 2], [], [2, 6, 3],
     [1, 8, intMax, 2], [intMin, -1, 2, 3]]
   for q in qs do
@@ -741,20 +819,27 @@ def randomCases (seed : UInt64) (count : Nat) : List Case := Id.run do
       wv := wv ++ [v]
       t := t1
     s := t
+    -- A window and its shapes, from a seed that does not move `s`.
+    let (wl, w1) := randomIn (s + 7) (-1) 12
+    let (wk, w2) := randomIn w1 (-1) 7
+    let (ws, w3) := randomIn w2 0 5
+    let (wp, w4) := randomIn w3 (-1) 5
+    let (woc, _) := randomIn w4 0 5
+    let wshape := if shape.length < 5 then shape else shape.take 4
     -- Heads laid end to end (a size 0 now and then), in a table a few rows
     -- short or long, so that some cases pass every check.
     let pleSizes := q.map (· % 4)
     let pleOffsets := (pleSizes.foldl (fun (acc : List Int × Int) z => (acc.1 ++ [acc.2], acc.2 + z)) ([], 0)).1
     let pleRows := pleSizes.foldl (· + ·) 0 + cap - 2
-    out := out ++
+    out := out ++ windowArith wl wk ws wp ++ windowShapes wshape woc wk ws wp ++
       [mk "offset" [showInts shape, showInts index] (showM (offset (ints shape) (ints index))),
        mk "offset_volume" [showInts shape]
          (showM (Agentica.Ml.Tensor.ShapeRules.Laws.offset_volume (ints shape))),
-       mk "volume" [showInts shape] (showResult (Agentica.Ml.Tensor.TorchShapes.volume (ints shape))),
-       mk "volume_valid" [showInts shape]
-         (showBoolM (Agentica.Ml.Tensor.ShapeRules.Laws.volume_valid (ints shape))),
-       mk "volume_matches" [showInts shape]
-         (showBoolM (Agentica.Ml.Tensor.ShapeRules.Laws.volume_matches (ints shape))),
+       mk "volume" [showInts shape] (showResult (Agentica.Ml.Tensor.Shapes.volume (ints shape))),
+       mk "volume_fits" [showInts shape]
+         (showBoolM (Agentica.Ml.Tensor.ShapeRules.Laws.volume_fits (ints shape))),
+       mk "volume_exact" [showInts shape]
+         (showBoolM (Agentica.Ml.Tensor.ShapeRules.Laws.volume_exact (ints shape))),
        mk "offset_valid" [showInts shape, showInts index]
          (showBoolM (Agentica.Ml.Tensor.ShapeRules.Laws.offset_valid (ints shape) (ints index))),
        mk "offset_in_range" [showInts shape, showInts index]
@@ -976,7 +1061,7 @@ def randomCases (seed : UInt64) (perFunction : Nat) : List Case := Id.run do
   return out
 
 def main : IO Unit := do
-  let cases := fixedCases ++ Shape.cases ++ Shape.splitCases ++ randomCases 20261109 40 ++
+  let cases := fixedCases ++ Shape.cases ++ Shape.windowCases ++ Shape.splitCases ++ randomCases 20261109 40 ++
     Shape.randomCases 20261203 40 ++ Shape.splitRandomCases 20261214 80
   let mut id := 0
   for c in cases do
