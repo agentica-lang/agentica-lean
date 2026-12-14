@@ -7,7 +7,7 @@ translation, and `Agentica/Std/Binary/Proofs/` holds the theorems.
 
 ## What agentica gives today
 
-Checked against agentica 0.41.0 (`stdlib/analysis.agc`,
+Checked against agentica 0.43.0 (`stdlib/analysis.agc`,
 `site/content/library/analysis.md`, the query commands of the CLI).
 
 - `std/analysis` answers `check`, `outline` (declarations and signatures),
@@ -36,7 +36,7 @@ The readers, the writers and their helpers (`window`, `load*`, `bytes*`,
 
 - `Int`: literals, `+`, `-` and unary `-` (they halt on overflow), `<` and
   `>`, `or`, and `shift_left`, `shift_right`, `bit_or`, `bit_and`;
-- the sized types (agentica 0.41.0): a reader wraps its value to its type
+- the sized types (agentica 0.43.0): a reader wraps its value to its type
   (`value.wrap_uint16`), a writer takes one and reads it back as an `Int`
   (`value.to_i`); `UInt64` has its own `shift_right`, `bit_and` and `to_i!`;
 - `Bytes`: `data.size` (an alias of `Bytes.length`), `data[i]` (it halts
