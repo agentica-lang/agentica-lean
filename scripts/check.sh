@@ -198,16 +198,35 @@ cp Agentica/Ml/Tensor/ShapeRules/Laws.lean "$ml_law"
 
 # 8. Make the cutoff of `volume` reachable: a precondition that lets `-1`
 #    through (`d < -1` in place of `d < 0`) holds at `[-1, -1]`, where `volume`
-#    reaches its cutoff. The translation must still build, and the proof of
-#    `volume_matches` must fail.
+#    reaches its cutoff. The translation must still build, the law must then
+#    be provably false (its value there is `.error .cutoff`, not `.ok true`),
+#    and the proof of `volume_matches` must fail.
 cutoff_guard='Agentica.AInt.lt d (Agentica.AInt.ofInt 0)'
 if [ "$(grep -cF "$cutoff_guard" "$ml_law")" != 1 ]; then
   echo "the guard $cutoff_guard is not once in $ml_law"
   status=1
 else
   sed -i 's/Agentica\.AInt\.lt d (Agentica\.AInt\.ofInt 0)/Agentica.AInt.lt d (Agentica.AInt.ofInt (-1))/' "$ml_law"
+  cat >"$project/Agentica/Ml/Tensor/ShapeRules/Proofs/VolumeCut.lean" <<'LEAN'
+import Agentica.Ml.Tensor.ShapeRules.Laws
+
+namespace Agentica.Ml.Tensor.ShapeRules.Laws
+
+theorem volume_matches_law_false : ¬ volume_matches_law := by
+  intro h
+  have h1 := h [AInt.ofInt (-1), AInt.ofInt (-1)] rfl
+  have h2 : volume_matches [AInt.ofInt (-1), AInt.ofInt (-1)] = .error .cutoff := rfl
+  rw [h2] at h1
+  cases h1
+
+end Agentica.Ml.Tensor.ShapeRules.Laws
+LEAN
   if ! output=$(cd "$project" && lake build Agentica.Ml.Tensor.ShapeRules.Laws 2>&1); then
     echo "the translation with a reachable cutoff did not build"
+    echo "$output"
+    status=1
+  elif ! output=$(cd "$project" && lake env lean Agentica/Ml/Tensor/ShapeRules/Proofs/VolumeCut.lean 2>&1); then
+    echo "the law volume_matches with a reachable cutoff is not provably false"
     echo "$output"
     status=1
   elif output=$(cd "$project" && lake build Agentica.Ml.Tensor.ShapeRules.Proofs.Volume 2>&1); then
@@ -218,6 +237,7 @@ else
     echo "$output"
     status=1
   fi
+  rm -f "$project/Agentica/Ml/Tensor/ShapeRules/Proofs/VolumeCut.lean"
 fi
 cp Agentica/Ml/Tensor/ShapeRules/Laws.lean "$ml_law"
 

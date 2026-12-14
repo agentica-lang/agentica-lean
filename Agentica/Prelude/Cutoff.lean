@@ -30,4 +30,15 @@ theorem cutoff_ne_halt {α : Type} (e : RuntimeError) (h : e ≠ .cutoff) :
   simp [cutoff]
   exact fun h' => h h'.symm
 
+/-- `r` halts as the VM does: with an error that is not a cutoff. State that
+a function halts as `Halts r`, not as `∃ e, r = .error e`, which a cutoff
+also satisfies. -/
+def Halts {α : Type} (r : M α) : Prop := ∃ e, e ≠ .cutoff ∧ r = .error e
+
+/-- A cutoff is no halt. -/
+theorem cutoff_not_halts {α : Type} : ¬ Halts (cutoff : M α) := by
+  rintro ⟨e, he, h⟩
+  simp [cutoff] at h
+  exact he h.symm
+
 end Agentica

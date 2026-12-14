@@ -1338,3 +1338,92 @@ def translate_cutoffs(source: String, cutoffs: Map[String, List[String]]) -> Res
   job = Lean.Job(source: path, roots: ["total"], path: "Out.lean", namespace: "Agentica.Out", cutoffs: cutoffs)
   Lean.translate(job, found, outline)
 end
+
+def test_refuses_a_precondition_that_reaches_a_cutoff() -> Result[Void]
+  source = (
+    CUT_SOURCE +
+    "\n" +
+    <<~AGC
+    def small(shape: List[Int]) -> Bool = total(shape).unwrap! < 10
+
+    def same(shape: List[Int]) -> Bool = shape.size >= 0
+  AGC
+  )
+
+  path = "translator_fixture.agc"
+  session = Analysis.workspace()
+    |> Analysis.open()
+    |> Analysis.update(path, source)
+
+  found = try Analysis.bodies(session, path)
+  outline = try Analysis.outline(session, path)
+  job = Lean.Job(
+    source: path,
+    roots: ["small", "same"],
+    path: "Out.lean",
+    namespace: "Agentica.Out",
+    laws: ["same"],
+    requires: {"same": "small"},
+    cutoffs: {"total": ["4:18"]},
+  )
+
+  case Lean.translate(job, found, outline)
+    ok(text) -> error("translated:\n#{text}")
+    error(e) ->
+      Test.assert(
+        e.message.include?("same: its precondition small reaches the cutoff in total of translator_fixture.agc"),
+        e.message,
+      )
+  end
+end
+
+def test_refuses_a_precondition_that_reaches_a_cutoff_of_an_import() -> Result[Void]
+  lib = "cut_lib.agc"
+  path = "translator_fixture.agc"
+  source = <<~AGC
+    import Lib from "cut_lib"
+
+    def small(shape: List[Int]) -> Bool = Lib.total(shape).unwrap! < 10
+
+    def same(shape: List[Int]) -> Bool = shape.size >= 0
+  AGC
+  session = Analysis.workspace()
+    |> Analysis.open()
+    |> Analysis.update(lib, CUT_SOURCE)
+    |> Analysis.update(path, source)
+
+  lib_found = try Analysis.bodies(session, lib)
+  found = try Analysis.bodies(session, path)
+  outline = try Analysis.outline(session, path)
+  lib_job = Lean.Job(
+    source: lib,
+    roots: ["total"],
+    path: "Lib.lean",
+    namespace: "Agentica.Lib",
+    cutoffs: {"total": ["4:18"]},
+  )
+
+  job = Lean.Job(
+    source: path,
+    roots: ["small", "same"],
+    path: "Out.lean",
+    namespace: "Agentica.Out",
+    laws: ["same"],
+    requires: {"same": "small"},
+    imports: {lib: "Agentica.Lib"},
+  )
+
+  case Lean.translate(job, found, outline)
+    ok(_) -> nil
+    error(e) -> return error("without the reach of the import: #{e.message}")
+  end
+  reach = Lean.cut_reach([lib_job, job], [lib_found, found], {})
+  case Lean.translate_with(job, found, outline, reach)
+    ok(text) -> error("translated:\n#{text}")
+    error(e) ->
+      Test.assert(
+        e.message.include?("same: its precondition small reaches the cutoff in total of cut_lib.agc"),
+        e.message,
+      )
+  end
+end

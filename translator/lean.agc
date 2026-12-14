@@ -14,9 +14,10 @@ import Analysis from "std/analysis"
 ## already translated module: a call to a function of that file is written by its full name there, and the
 ## function is not written again. A named argument to such a call is refused, because the job's file does not
 ## carry the callee's parameter names. `cutoffs` maps a function to the places (`LINE:COLUMN`) of expressions the
-## translator cannot write, each written as `Agentica.cutoff` instead (`docs/translator.md`): an outcome no theorem
-## can pass, so a proof about the function must show the path never gets there. A cutoff on an expression the
-## translator can write, or one that matches no expression, is refused.
+## translator cannot write (the outermost expression starting there; the column counts characters from 1), each
+## written as `Agentica.cutoff` instead (`docs/translator.md`): an outcome no theorem can pass, so a proof about the
+## function must show the path never gets there. A cutoff on an expression the translator can write, or one that
+## matches no expression, is refused, and so is a law whose precondition reaches a cutoff.
 struct Job
   source: String
   roots: List[String]
@@ -32,6 +33,17 @@ end
 ## `Analysis.outline` for it, which gives the fields of its structs and the variants of its enums: the text of the Lean
 ## file.
 def translate(job: Job, found: Analysis.Bodies, outline: Analysis.Outline) -> Result[String]
+  translate_with(job, found, outline, {})
+end
+
+## `translate`, given `reach`, the answer of `cut_reach` over every job, so a law of this job knows the functions of
+## other files that reach a cutoff.
+def translate_with(
+  job: Job,
+  found: Analysis.Bodies,
+  outline: Analysis.Outline,
+  reach: Map[String, Map[String, String]],
+) -> Result[String]
   return error("the namespace #{job.namespace} is not inside Agentica") if !job.namespace.start_with?("Agentica.")
 
   for file in job.imports.keys
@@ -48,7 +60,8 @@ def translate(job: Job, found: Analysis.Bodies, outline: Analysis.Outline) -> Re
 
   functions = found.functions.reduce({}) do |m: Map[String, Analysis.Body], f| m.put(f.linked, f) end
   order = try ordered(functions, job.roots)
-  laws = try law_texts(job, functions)
+  reaching = cut_reach([job], [found], reach).get(job.source).unwrap_or({})
+  laws = try law_texts(job, functions, reaching)
   for name in job.cutoffs.keys
     return error("#{name}: has cutoffs but is not translated") if !order.include?(name)
   end
@@ -90,7 +103,7 @@ end
 ## `job.requires` carries that precondition instead: the proposition is the implication from the precondition
 ## being `.ok true`, and a `def NAME_law_witness : Prop` after it says the precondition is `.ok true` for some
 ## input, so an impossible precondition cannot pass silently.
-def law_texts(job: Job, functions: Map[String, Analysis.Body]) -> Result[String]
+def law_texts(job: Job, functions: Map[String, Analysis.Body], cut: Map[String, String]) -> Result[String]
   for name in job.requires.keys
     return error("#{name}: listed in requires but not in laws") if !job.laws.include?(name)
   end
@@ -123,6 +136,10 @@ def law_texts(job: Job, functions: Map[String, Analysis.Body]) -> Result[String]
 
       req_body = functions[req]
       return error("#{name}: its precondition #{req} is not a function of the job's roots") if !job.roots.include?(req)
+      if cut.key?(req)
+        # Where a precondition is a cutoff, it is not `.ok true`, so the law would hold there whatever the VM says.
+        return error("#{name}: its precondition #{req} reaches the cutoff in #{cut[req]}")
+      end
       if req_body.result.name != "Bool"
         return error("#{name}: its precondition #{req} returns Bool, not #{req_body.result.name}")
       end
@@ -183,6 +200,43 @@ def law_texts(job: Job, functions: Map[String, Analysis.Body]) -> Result[String]
   return ok("") if texts.empty?
 
   ok("\n\n" + texts.join("\n\n"))
+end
+
+## The functions of each job's source that reach a cutoff, each mapped to the function with the cutoff (`NAME of
+## FILE`): a function in `cutoffs`, and every function of the jobs that calls one, through the imports too. `founds`
+## are the answers of `Analysis.bodies` for the jobs, in order; `seed` is an earlier answer to start from.
+def cut_reach(
+  jobs: List[Job],
+  founds: List[Analysis.Bodies],
+  seed: Map[String, Map[String, String]],
+) -> Map[String, Map[String, String]]
+  reach = seed
+  for job in jobs
+    own = reach.get(job.source).unwrap_or({})
+    for name in job.cutoffs.keys
+      own = own.put(name, "#{name} of #{job.source}")
+    end
+    reach = reach.put(job.source, own)
+  end
+  changed = true
+  while changed
+    changed = false
+    for k in 0...jobs.size
+      file = jobs[k].source
+      for f in founds[k].functions
+        own = reach.get(file).unwrap_or({})
+        if !own.key?(f.linked)
+          case reached(f.body, file, founds[k], reach)
+            some(cut) ->
+              reach = reach.put(file, own.put(f.linked, cut))
+              changed = true
+            none -> nil
+          end
+        end
+      end
+    end
+  end
+  reach
 end
 
 private
@@ -875,7 +929,7 @@ end
 # A call or an operator, not yet bound, or any other expression as a term.
 def value(functions: Map[String, Analysis.Body], gen: Gen, node: Analysis.Node) -> Result[Parts]
   if gen.cutoffs.include?(place(node))
-    t = try cutoff(functions, gen, node)
+    t = try cutoff(functions, gen, node, true, true)
     return ok(Parts(gen: t.gen, text: t.text, atom: true, halts: false, hoisted: true))
   end
   routed = node.kind == "call" or node.kind == "op" or node.kind == "neg" or node.kind == "index"
@@ -888,7 +942,7 @@ end
 # An expression as a term. A call that returns `M` is bound to a fresh name first (`let t ← ...`), and so is a call
 # below the top of a statement whose arguments needed lines of their own (`let t := ...`).
 def expr(functions: Map[String, Analysis.Body], gen: Gen, node: Analysis.Node, top: Bool) -> Result[LeanTerm]
-  return cutoff(functions, gen, node) if gen.cutoffs.include?(place(node))
+  return cutoff(functions, gen, node, top, false) if gen.cutoffs.include?(place(node))
 
   case node.kind
     "int" -> int_term(gen, node)
@@ -1421,17 +1475,29 @@ def reads(nodes: List[Analysis.Node], name: String) -> Bool
   nodes.any? { |node| (node.kind == "local" and node.text == name) or reads(node.children, name) }
 end
 
+# Where `node` starts, as `std/analysis` counts: line and column from 1, the column in characters.
 def place(node: Analysis.Node) -> String = "#{node.range.start.line}:#{node.range.start.column}"
 
 # The expression at a cutoff: `Agentica.cutoff` of its type, bound like a call that can halt. It must be one the
-# translator refuses, so a cutoff never stands in for code it could write.
-def cutoff(functions: Map[String, Analysis.Body], gen: Gen, node: Analysis.Node) -> Result[LeanTerm]
+# translator refuses where it stands (as a value, or as an expression at `top`), with no cutoff inside it, so a
+# cutoff never stands in for code it could write.
+def cutoff(
+  functions: Map[String, Analysis.Body],
+  gen: Gen,
+  node: Analysis.Node,
+  top: Bool,
+  as_value: Bool,
+) -> Result[LeanTerm]
   at = place(node)
-  plain = gen.with(cutoffs: gen.cutoffs.delete(at))
-  case expr(functions, plain, node, false)
-    ok(_) -> return error("the cutoff at #{at}: the translator writes this #{node.kind}, so it needs no cutoff")
-    error(_) -> nil
+  plain = gen.with(cutoffs: Set.new([]))
+  writes = false
+  if as_value
+    writes = value(functions, plain, node).ok?
+  else
+    writes = expr(functions, plain, node, top).ok?
   end
+  return error("the cutoff at #{at}: the translator writes this #{node.kind}, so it needs no cutoff") if writes
+
   type = try lean_type(node.type, "the cutoff at #{at}")
   name = fresh(gen)
   g = emit(name.gen, "let #{name.text} ← (Agentica.cutoff : M #{wrap(type)})")
@@ -1445,4 +1511,30 @@ def cut_modules(modules: Set[String], cutoffs: List[String]) -> Result[Set[Strin
     return error("the cutoff at #{at} matches no expression") if !modules.include?(CUT + at)
   end
   ok(Set.new(modules.to_a.select { |m| !m.start_with?(CUT) }))
+end
+
+# The function with a cutoff that a call in `nodes` reaches, if one does.
+def reached(
+  nodes: List[Analysis.Node],
+  file: String,
+  found: Analysis.Bodies,
+  reach: Map[String, Map[String, String]],
+) -> Optional[String]
+  for node in nodes
+    if node.kind == "call"
+      callee_file = file
+      callee = node.target
+      for mod in found.modules
+        if mod.prefix != "" and node.target.start_with?(mod.prefix)
+          callee_file = mod.file
+          callee = node.target.slice(mod.prefix.length, node.target.length - mod.prefix.length)
+        end
+      end
+      cut = reach.get(callee_file).unwrap_or({}).get(callee)
+      return cut if cut.some?
+    end
+    inner = reached(node.children, file, found, reach)
+    return inner if inner.some?
+  end
+  none
 end

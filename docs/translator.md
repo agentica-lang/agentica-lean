@@ -186,22 +186,33 @@ all of it.
   variable are refused.
 - **Cutoffs.** A job may name, per function, the places (`LINE:COLUMN`) of
   expressions the translator cannot write (`cutoffs` in
-  `translator/main.agc`). Each becomes `Agentica.cutoff`
+  `translator/main.agc`). A place is where an expression starts, as
+  `std/analysis` gives it: line and column count from 1, and the column
+  counts characters, not bytes. Where several expressions start at one place,
+  the cutoff is the outermost one the translator meets. Each becomes
+  `Agentica.cutoff`
   (`Agentica/Prelude/Cutoff.lean`), the outcome `.error .cutoff`: not a VM
   code (its code is `CUTOFF`), not `sorry` and not an axiom. A law is
   `.ok true` and every other theorem names its outcome, so none passes a path
   that reaches a cutoff: a proof about the function shows its guards keep the
-  inputs it speaks of away from it. A cutoff on an expression the translator
-  can write, or one that matches no expression, is refused. Nothing about the
+  inputs it speaks of away from it. A theorem that a function halts states
+  `Agentica.Halts r` (an error that is not `.cutoff`), since
+  `∃ e, r = .error e` also holds at a cutoff. A cutoff on an expression the
+  translator can write where it stands (with no cutoff inside it), or one
+  that matches no expression, is refused. So is a law whose precondition
+  reaches a cutoff, through its calls and the imports of every job
+  (`cut_reach`): there the precondition is not `.ok true`, and the law would
+  hold whatever the VM says. A law over a function with a cutoff stays
+  allowed, since `.ok true` already rules the cutoff out. Nothing about the
   cut expression is trusted: the VM still runs it, and `scripts/difftest.py`
   does not compare a case whose Lean result is a cutoff (only in the
   functions of `CUTOFF_FUNCTIONS`; one anywhere else is a harness error).
   `volume` of ml's `torch_shapes.agc` has one, in the message of a negative
   dimension, which interpolates a `List`; `volume_matches` of
   `ml/shape_laws.agc` proves it unreached under its precondition
-  (`Agentica/Ml/Tensor/ShapeRules/Proofs/Volume.lean`), and `scripts/check.sh`
-  checks that a precondition which lets a negative dimension through breaks
-  that proof.
+  (`Agentica/Ml/Tensor/ShapeRules/Proofs/Volume.lean`). `scripts/check.sh`
+  lets a negative dimension through the precondition: the law is then proved
+  false, since `volume` gives `.error .cutoff`, and the proof fails.
 - **Not modelled.** The stack depth (`RUNTIME-STACK-OVERFLOW`), the step
   limit (`RUNTIME-STEP-LIMIT`, `--max-steps`) and memory. A theorem may give
   a value where the VM runs out of them.
@@ -322,6 +333,12 @@ def ten_div_mul_law_witness : Prop :=
   carries no parameter names for it. `ml/shape_laws.agc` uses this to state
   its law over `tiled_key_head` without touching the pinned vendor file; its
   translation is `Agentica/Ml/Tensor/ShapeRules/Laws.lean`.
+- `Agentica/Ml/Tensor/TorchShapes.lean`: generated from ml's
+  `tensor/src/torch_shapes.agc` at `ml-commit`. At ml main that file is gone:
+  `volume` moved to `tensor/src/shapes.agc`, with an overflow check and a
+  second `List` interpolation. The next `ml-commit` bump must move this job
+  and the `LINE:COLUMN` of its cutoff. `scripts/ml-drift.sh` watches only
+  `shape_rules.agc`.
 - `agentica translator/main.agc` writes the files; `--check` translates
   again in memory and exits 1 naming each stale file. CI runs it with the
   pinned release.
