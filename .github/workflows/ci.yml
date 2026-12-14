@@ -67,6 +67,15 @@ jobs:
       - name: Check imports, escapes and the axiom check
         run: scripts/check.sh
 
+      # The proofs once more, by checkers the pinned toolchain ships:
+      # leanchecker replays every declaration through Lean's kernel, and
+      # nanoda, a kernel written apart, checks the exported environment.
+      # The self-test plants a declaration that skipped the kernel.
+      - name: Recheck the proofs with leanchecker and nanoda
+        run: |
+          scripts/recheck.sh
+          scripts/recheck.sh --self-test
+
       # The agentica release the prelude is checked against (README.md).
       - name: Install the pinned Agentica release
         uses: agentica-lang/setup-agentica@2d68f4c3d20ca2c6567bf9dc2378543132f872a8 # v1
