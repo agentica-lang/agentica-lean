@@ -22,10 +22,13 @@ It writes a Lean definition for each function that a job names, and for each fun
 - A string interpolation of `String` and `Int`.
 - Local bindings, new values of locals and parameters, `if`, `return`, calls of private functions of the same file, and calls of functions of another file where the job names that file's translation in `imports`.
 - `for` over a `List` or a literal range, with `next` and `break`.
+- Structs and enums of the same file: building one with every field written, reading a field, `with`, and a variant with its payload. `Optional`: `some` and `none`. A `case` statement over an enum or an `Optional`, with `_`, a variant and its bindings (`samples/records.agc`).
 
 ## What it refuses
 
 - `while`.
+- A struct built without one of its fields (its default), a generic or private struct, a type that holds itself, and a type of another file.
+- A `case` with a guard, a nested or literal pattern, an `ok` or `error` pattern, or a `case` as a value.
 - A `for` over `Bytes` or a `Set`.
 - A `for` over a range that is held in a variable.
 - Recursion, except a function that calls itself on the tail of a `List` parameter: it starts with `return ... if xs.empty?` (or is `if xs.empty? ... else ... end`) and passes `xs.drop(1)`. Lean checks that the Lean function ends (`samples/lists.agc`); on the VM a self-call that is not the last step still halts with `RUNTIME-STACK-OVERFLOW` after about 10000 levels, which the model does not show. Mutual recursion and recursion inside a block are refused too.

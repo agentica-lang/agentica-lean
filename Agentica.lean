@@ -63,6 +63,8 @@ import Agentica.Samples.Lists.Proofs.MemberAgrees
 import Agentica.Samples.Loops
 import Agentica.Samples.Loops.Proofs.SumEmptyRange
 import Agentica.Samples.Loops.Proofs.TenDivMul
+import Agentica.Samples.Records
+import Agentica.Samples.Records.Proofs.NormalizeTwice
 import Agentica.Std.Binary
 import Agentica.Std.Binary.Proofs.Frame
 import Agentica.Std.Binary.Proofs.Read8

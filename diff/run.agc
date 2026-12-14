@@ -13,6 +13,7 @@
 import Binary from "std/binary"
 import Lists from "../samples/lists"
 import Loops from "../samples/loops"
+import Records from "../samples/records"
 import Reference from "../vendor/ml/tensor/src/reference"
 import ShapeRules from "../vendor/ml/tensor/src/shape_rules"
 import ShapeLaws from "../ml/shape_laws"
@@ -164,6 +165,19 @@ def call_sum_empty_range(a: Int) -> String = "bool #{Loops.sum_empty_range(a)}"
 def call_small_divisor(a: Int) -> String = "bool #{Loops.small_divisor(a)}"
 
 def call_ten_div_mul(a: Int) -> String = "bool #{Loops.ten_div_mul(a)}"
+
+def call_capped(a: Int, b: Int, c: Int) -> String
+  case Records.capped(a, b, c)
+    some(v) -> "some #{v}"
+    none -> "none"
+  end
+end
+
+def call_capped_or(a: Int, b: Int, c: Int) -> String = "int #{Records.capped_or(a, b, c)}"
+
+def call_normalize_twice(a: Int, b: Int) -> String = "bool #{Records.normalize_twice(a, b)}"
+
+def call_build_order(a: Int, b: Int) -> String = "int #{Records.build_order(a, b)}"
 
 def call_count_even(a: Int, b: Int) -> String = "int #{Loops.count_even(a, b)}"
 
@@ -401,11 +415,11 @@ def arity(name: String) -> Int
     "shift_right_unsigned", "eq", "ne", "lt", "le", "gt", "ge", "at", "read_u16_le", "read_u16_be", "read_u32_le",
     "read_u64_le", "read_i64_le", "read_i16_le", "read_i32_le", "read_u8", "read_i8", "read_u32_be", "read_u64_be",
     "read_i16_be", "read_i32_be", "read_i64_be", "uint64_bit_and", "uint64_shift_right", "sum_range", "count_even",
-    "first_above", "walk", "count_inclusive", "grow", "pairs_to", "walk_from",
+    "first_above", "walk", "count_inclusive", "grow", "pairs_to", "walk_from", "normalize_twice", "build_order",
   ]
 
   return 2 if two.any? do |x| x == name end
-  return 3 if name == "read_frame_length"
+  return 3 if name == "read_frame_length" or name == "capped" or name == "capped_or"
   -1
 end
 
@@ -771,6 +785,10 @@ def run_case(name: String, args: List[String]) -> String
   end
   a = ints[0]
   b = ints[1]
+  return call_normalize_twice(a, b) if name == "normalize_twice"
+  return call_build_order(a, b) if name == "build_order"
+  return call_capped(a, b, ints[2]) if name == "capped"
+  return call_capped_or(a, b, ints[2]) if name == "capped_or"
   if name == "sum_range"
     return call_sum_range(a, b)
   elsif name == "count_even"

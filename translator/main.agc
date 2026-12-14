@@ -36,6 +36,13 @@ JOBS = [
     namespace: "Agentica.Samples.Lists",
   ),
   Lean.Job(
+    source: "samples/records.agc",
+    roots: ["normalize", "end_of", "capped", "capped_or", "build_order", "normalize_twice"],
+    laws: ["normalize_twice"],
+    path: "Agentica/Samples/Records.lean",
+    namespace: "Agentica.Samples.Records",
+  ),
+  Lean.Job(
     source: "vendor/ml/tensor/src/shape_rules.agc",
     roots: [
       "gqa_group", "gqa_kv_head", "gqa_folded_query", "gqa_scores_shape", "gqa_full_scores", "gqa_context_shape",
@@ -81,7 +88,8 @@ private
 
 def run(session: Analysis.Session, job: Lean.Job, check: Bool) -> Result[Void]
   found = try Analysis.bodies(session, job.source)
-  text = try Lean.translate(job, found)
+  outline = try Analysis.outline(session, job.source)
+  text = try Lean.translate(job, found, outline)
   if check
     current = File.read_text(job.path).unwrap_or("")
     return error("stale: run agentica translator/main.agc") if current != text

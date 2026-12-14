@@ -24,8 +24,10 @@ struct Job
   imports: Map[String, String] = {}
 end
 
-## Translates `job` from `found`, the answer of `Analysis.bodies` for `job.source`: the text of the Lean file.
-def translate(job: Job, found: Analysis.Bodies) -> Result[String]
+## Translates `job` from `found`, the answer of `Analysis.bodies` for `job.source`, and `outline`, the answer of
+## `Analysis.outline` for it, which gives the fields of its structs and the variants of its enums: the text of the Lean
+## file.
+def translate(job: Job, found: Analysis.Bodies, outline: Analysis.Outline) -> Result[String]
   return error("the namespace #{job.namespace} is not inside Agentica") if !job.namespace.start_with?("Agentica.")
 
   for file in job.imports.keys
@@ -43,13 +45,24 @@ def translate(job: Job, found: Analysis.Bodies) -> Result[String]
   functions = found.functions.reduce({}) do |m: Map[String, Analysis.Body], f| m.put(f.linked, f) end
   order = try ordered(functions, job.roots)
   laws = try law_texts(job, functions)
-  modules: Set[String] = Set.new(["Agentica.Prelude.Result", "Agentica.Prelude.RuntimeError"])
-  defs: List[String] = []
+  decls = outline.items.reduce({}) do |m: Map[String, Analysis.Item], item|
+    choose(item.kind == "struct" or item.kind == "enum", m.put(item.name, item), m)
+  end
+
+  types = try type_texts(functions, order, decls)
+  modules: Set[String] = types.modules.union(Set.new(["Agentica.Prelude.Result", "Agentica.Prelude.RuntimeError"]))
+  defs = types.texts
   for name in order
     body = functions[name]
-    out = try function_text(functions, body, job.namespace, prefixes)
-    defs = defs.push(out.text)
-    modules = modules.union(out.modules)
+    case function_text(functions, body, job.namespace, prefixes, types.fields)
+      ok(out) ->
+        defs = defs.push(out.text)
+        modules = modules.union(out.modules)
+      error(e) ->
+        return error(e.message) if e.message.start_with?("#{body.name}: ")
+
+        return error("#{body.name}: #{e.message}")
+    end
   end
   imports = modules.to_a.sort.map { |m| "import #{m}" }.join("\n")
   ok(
@@ -225,6 +238,12 @@ BUILTINS = {
 }
 LIST_AT = Builtin(lean: "Agentica.List.at", halts: true, module: LIST)
 LIST_PLUS = Builtin(lean: "Agentica.List.plus", halts: false, module: "Agentica.Prelude.List.Plus")
+# The short names the translation writes, which a struct or enum of the file must not take: a type named `AInt` would
+# stand for the prelude's in every signature after it.
+RESERVED_TYPES = Set.new([
+  "AInt", "M", "Option", "Pure", "Unit", "Bool", "Nat", "Int", "String", "List", "Bytes", "Result", "Except",
+  "RuntimeError", "Agentica", "AUInt8", "AUInt16", "AUInt32", "AUInt64", "AInt8", "AInt16", "AInt32",
+])
 # The sized integer types, by their Lean names (`Agentica/Prelude/Sized.lean`).
 SIZED = {
   "UInt8": "AUInt8",
@@ -257,7 +276,7 @@ KEYWORDS = Set.new([
   "macro_rules", "match", "mutual", "mut", "namespace", "noncomputable", "nofun", "nomatch", "notation", "omit",
   "opaque", "open", "partial", "postfix", "prefix", "private", "protected", "public", "renaming", "return", "rfl",
   "section", "set_option", "show", "structure", "suffices", "syntax", "termination_by", "then", "theorem", "try",
-  "universe", "unless", "variable", "where", "with",
+  "universe", "unless", "variable", "where", "with", "Type", "Prop", "Sort", "sorry", "admit",
 ])
 
 # A Lean term and the generator after it: `atom` when it needs no parentheses as an argument, `hoisted` when making
@@ -295,6 +314,24 @@ struct Gen
   recursive: String
   tail_index: Int
   tail_name: String
+  # The field names of each struct the functions use, to check that a construction writes every one.
+  fields: Map[String, List[String]]
+end
+
+# The structs and enums the functions use, each after the types it holds: their Lean texts, the field names of each
+# struct, and the prelude modules of their fields.
+struct Types
+  names: List[String]
+  texts: List[String]
+  fields: Map[String, List[String]]
+  modules: Set[String]
+end
+
+# The Lean type of a field or a payload, written as text in the outline, with the structs and enums it names.
+struct FieldType
+  lean: String
+  refs: List[String]
+  modules: Set[String]
 end
 
 struct Arguments
@@ -380,6 +417,7 @@ def function_text(
   body: Analysis.Body,
   namespace: String,
   imports: Map[String, String],
+  fields: Map[String, List[String]],
 ) -> Result[Function]
   return error("#{body.name}: not pure (#{reasons(body)})") if !body.pure
   return error("#{body.name}: generic functions are a later step") if !body.generics.empty?
@@ -400,6 +438,7 @@ def function_text(
     recursive: "",
     tail_index: 0,
     tail_name: "",
+    fields: fields,
   )
 
   for p in body.params
@@ -592,7 +631,8 @@ def parameters(body: Analysis.Body) -> Result[String]
 end
 
 def lean_type(shape: Analysis.TypeShape, where: String) -> Result[String]
-  return error("#{where}: the type #{shape.name} is a later step") if !(shape.kind == "builtin")
+  known = shape.kind == "builtin" or shape.kind == "struct" or shape.kind == "enum"
+  return error("#{where}: the type #{shape.name} is a later step") if !known
 
   case shape.name
     "Int" -> ok("AInt")
@@ -604,6 +644,11 @@ def lean_type(shape: Analysis.TypeShape, where: String) -> Result[String]
     "Optional" -> ok("Option #{wrap(try lean_type(shape.args[0], where))}")
     "List" -> ok("List #{wrap(try lean_type(shape.args[0], where))}")
     _ ->
+      if shape.kind == "struct" or shape.kind == "enum"
+        return error("#{where}: the type #{shape.name} of another file is a later step") if shape.name.include?("::")
+
+        return ok(ident(shape.name))
+      end
       return ok(SIZED[shape.name]) if SIZED.key?(shape.name)
 
       error("#{where}: the type #{shape.name} is a later step")
@@ -667,6 +712,7 @@ def statement(functions: Map[String, Analysis.Body], gen: Gen, node: Analysis.No
     "return" -> return_statement(functions, gen, node, last)
     "if" -> if_statement(functions, gen, node.children)
     "for" -> for_statement(functions, gen, node)
+    "case" -> case_statement(functions, gen, node, last)
     "next" -> ok(emit(gen, "continue").with(terminal: true))
     "break" -> ok(emit(gen, "break").with(terminal: true))
     "call", "op", "neg", "index" ->
@@ -828,6 +874,12 @@ def expr(functions: Map[String, Analysis.Body], gen: Gen, node: Analysis.Node, t
     "string" -> ok(LeanTerm(gen: gen, text: lean_string(node.text), atom: true, hoisted: false))
     "bool" -> ok(LeanTerm(gen: gen, text: node.text, atom: true, hoisted: false))
     "local" -> ok(LeanTerm(gen: gen, text: ident(node.text), atom: true, hoisted: false))
+    "field" ->
+      t = try expr(functions, gen, node.children[0], false)
+      ok(LeanTerm(gen: t.gen, text: "#{arg(t)}.#{ident(node.text)}", atom: true, hoisted: t.hoisted))
+    "struct" -> struct_term(functions, gen, node)
+    "with" -> with_term(functions, gen, node)
+    "variant" -> variant_term(functions, gen, node)
     "call", "op", "neg", "index" ->
       p = try parts(functions, gen, node, top)
       if p.halts
@@ -926,6 +978,12 @@ def parts(functions: Map[String, Analysis.Body], gen: Gen, node: Analysis.Node, 
     return builtin_call(functions, gen, node, LIST_AT)
   end
   case node.target
+    "some" ->
+      t = try expr(functions, gen, node.children[0], top)
+      ok(Parts(gen: t.gen, text: "some #{arg(t)}", atom: false, halts: false, hoisted: t.hoisted))
+    "none" ->
+      text = "(none : #{try lean_type(node.type, "none")})"
+      ok(Parts(gen: gen, text: text, atom: true, halts: false, hoisted: false))
     "ok" -> result_call(functions, gen, node, top)
     "error" -> error_call(functions, gen, node, top)
     _ ->
@@ -1095,4 +1153,249 @@ def lean_char(c: String) -> String
     "\r" -> "\\r"
     _ -> choose(c.code < 32, format("\\x%02x", c.code), c)
   end
+end
+
+# The structs and enums that the functions `order` use, from their declarations in `decls`.
+def type_texts(
+  functions: Map[String, Analysis.Body],
+  order: List[String],
+  decls: Map[String, Analysis.Item],
+) -> Result[Types]
+  types = Types(names: [], texts: [], fields: {}, modules: Set.new([]))
+  for name in order
+    body = functions[name]
+    used = node_types(body.body)
+    for shape in body.params.map { |p| p.type }.push(body.result)
+      used = used + shape_types(shape)
+    end
+    for type in used.uniq
+      case visit_type(decls, type, [], types)
+        ok(t) -> types = t
+        error(e) -> return error("#{body.name}: #{e.message}")
+      end
+    end
+  end
+  ok(types)
+end
+
+def shape_types(shape: Analysis.TypeShape) -> List[String]
+  own = choose(shape.kind == "struct" or shape.kind == "enum", [shape.name], [])
+  found = own
+  for a in shape.args
+    found = found + shape_types(a)
+  end
+  found
+end
+
+def node_types(nodes: List[Analysis.Node]) -> List[String]
+  nodes.reduce([]) do |found: List[String], node| found + shape_types(node.type) + node_types(node.children) end
+end
+
+# A struct becomes a Lean `structure` and an enum an `inductive`, after the types of their fields and payloads.
+def visit_type(decls: Map[String, Analysis.Item], name: String, path: List[String], types: Types) -> Result[Types]
+  return ok(types) if types.names.include?(name)
+  return error("the type #{name}: a type that holds itself is a later step") if path.include?(name)
+  return error("the type #{name} of another file is a later step") if !decls.key?(name)
+
+  item = decls[name]
+  return error("the type #{name}: its name is one the translation writes") if RESERVED_TYPES.include?(name)
+  return error("the type #{name}: generic types are a later step") if item.signature.include?("[")
+  return error("the struct #{name}: private fields are a later step") if !item.private_range.empty?
+
+  t = types
+  lines: List[String] = []
+  modules = t.modules
+  for f in item.fields
+    return error("the struct #{name}: a field named mk is the name of its Lean constructor") if f.name == "mk"
+
+    ft = try field_type(f.type, decls, "the field #{name}.#{f.name}")
+    for ref in ft.refs
+      t = try visit_type(decls, ref, path.push(name), t)
+    end
+    modules = modules.union(ft.modules)
+    lines = lines.push("  #{ident(f.name)} : #{ft.lean}")
+  end
+  for v in item.variants
+    payload: List[String] = []
+    for text in v.payload
+      ft = try field_type(text, decls, "the variant #{name}.#{v.name}")
+      for ref in ft.refs
+        t = try visit_type(decls, ref, path.push(name), t)
+      end
+      modules = modules.union(ft.modules)
+      payload = payload.push(ft.lean)
+    end
+    lines = lines.push(
+      choose(
+        payload.empty?,
+        "  | #{ident(v.name)}",
+        "  | #{ident(v.name)} : #{payload.push(ident(name)).join(" → ")}",
+      ),
+    )
+  end
+  head = choose(item.kind == "struct", "structure #{ident(name)} where", "inductive #{ident(name)} where")
+  ok(
+    t.with(
+      names: t.names.push(name),
+      texts: t.texts.push(([head] + lines).join("\n")),
+      fields: t.fields.put(name, item.fields.map { |f| f.name }),
+      modules: modules.union(t.modules),
+    ),
+  )
+end
+
+# A type as the outline writes it (`Int`, `List[Point]`, `Optional[Int]`): its Lean type.
+def field_type(text: String, decls: Map[String, Analysis.Item], where: String) -> Result[FieldType]
+  open = text.index_of("[").unwrap_or(-1)
+  name = text
+  args: List[String] = []
+  if open >= 0
+    return error("#{where}: the type #{text} is a later step") if !text.end_with?("]")
+
+    name = text.slice(0, open)
+    args = type_args(text.slice(open + 1, text.length - open - 2))
+  end
+  inner: List[FieldType] = []
+  refs: List[String] = []
+  modules: Set[String] = Set.new([])
+  for a in args
+    ft = try field_type(a.strip, decls, where)
+    inner = inner.push(ft)
+    refs = refs + ft.refs
+    modules = modules.union(ft.modules)
+  end
+  one = inner.size == 1
+  case name
+    "Int" -> return ok(FieldType(lean: "AInt", refs: [], modules: Set.new(["Agentica.Prelude.Int"])))
+    "Bool", "String" -> return ok(FieldType(lean: name, refs: [], modules: Set.new([])))
+    "Bytes" -> return ok(FieldType(lean: "Bytes", refs: [], modules: Set.new(["Agentica.Prelude.Bytes"])))
+    "List" -> return ok(FieldType(lean: "List #{wrap(inner[0].lean)}", refs: refs, modules: modules)) if one
+    "Optional" -> return ok(FieldType(lean: "Option #{wrap(inner[0].lean)}", refs: refs, modules: modules)) if one
+    "Result" -> return ok(FieldType(lean: "Result #{wrap(inner[0].lean)}", refs: refs, modules: modules)) if one
+    _ -> nil
+  end
+  if args.empty? and SIZED.key?(name)
+    return ok(FieldType(lean: SIZED[name], refs: [], modules: Set.new(["Agentica.Prelude.Sized"])))
+  end
+  return ok(FieldType(lean: ident(name), refs: [name], modules: Set.new([]))) if args.empty? and decls.key?(name)
+
+  error("#{where}: the type #{text} is a later step")
+end
+
+# The type arguments of `A, Map[B, C]`: split at the commas outside brackets.
+def type_args(text: String) -> List[String]
+  parts: List[String] = []
+  depth = 0
+  current = ""
+  for c in text.split("")
+    if c == "," and depth == 0
+      parts = parts.push(current)
+      current = ""
+      next
+    end
+    if c == "["
+      depth += 1
+    elsif c == "]"
+      depth -= 1
+    end
+    current += c
+  end
+  parts.push(current)
+end
+
+# `Point(x: a, y: b)`: every field written, in the order written, which is the order the VM runs them in. A field
+# left to its default is a later step: the typed tree does not carry the default's value.
+def struct_term(functions: Map[String, Analysis.Body], gen: Gen, node: Analysis.Node) -> Result[LeanTerm]
+  return error(refuse(node, "the struct #{node.target} of another file")) if node.target.include?("::")
+
+  written = node.children.map { |c| c.text }
+  missing = gen.fields.get(node.target).unwrap_or([]).select { |f| !written.include?(f) }
+  return error(refuse(node, "the default of the field #{node.target}.#{missing[0]}")) if !missing.empty?
+
+  named = try named_values(functions, gen, node.children)
+  text = "({ #{named.texts.join(", ")} } : #{ident(node.target)})"
+  ok(LeanTerm(gen: named.gen, text: text, atom: true, hoisted: named.hoisted))
+end
+
+# `s.with(x: a)`: the struct first, then the new values in the order written.
+def with_term(functions: Map[String, Analysis.Body], gen: Gen, node: Analysis.Node) -> Result[LeanTerm]
+  base = try expr(functions, gen, node.children[0], false)
+  named = try named_values(functions, base.gen, node.children.drop(1))
+  text = "{ #{arg(base)} with #{named.texts.join(", ")} }"
+  ok(LeanTerm(gen: named.gen, text: text, atom: true, hoisted: base.hoisted or named.hoisted))
+end
+
+def named_values(functions: Map[String, Analysis.Body], gen: Gen, nodes: List[Analysis.Node]) -> Result[Arguments]
+  g = gen
+  texts: List[String] = []
+  hoisted = false
+  for child in nodes
+    t = try expr(functions, g, child.children[0], false)
+    g = t.gen
+    texts = texts.push("#{ident(child.text)} := #{t.text}")
+    hoisted = hoisted or t.hoisted
+  end
+  ok(Arguments(gen: g, texts: texts, hoisted: hoisted))
+end
+
+# `Shape.Box(w, h)` as a value: the constructor of the Lean `inductive`.
+def variant_term(functions: Map[String, Analysis.Body], gen: Gen, node: Analysis.Node) -> Result[LeanTerm]
+  return error(refuse(node, "the variant #{node.target} of another file")) if node.target.include?("::")
+  return error(refuse(node, "a named payload")) if node.children.any? { |c| c.kind == "named" }
+
+  a = try arguments(functions, gen, node, [])
+  text = ([qualified(node.target)] + a.texts).join(" ")
+  ok(LeanTerm(gen: a.gen, text: text, atom: a.texts.empty?, hoisted: a.hoisted))
+end
+
+def qualified(name: String) -> String = name.split(".").map { |part| ident(part) }.join(".")
+
+# `case` over an enum or an `Optional`: a Lean `match`, one arm per arm. The checker has made it cover every
+# variant. An arm that does not leave the function ends with `pure ()`, as a branch of an `if` does.
+def case_statement(functions: Map[String, Analysis.Body], gen: Gen, node: Analysis.Node, last: Bool) -> Result[Gen]
+  subject = try expr(functions, gen, node.children[0], true)
+  # A `try` in the subject puts the rest of the block one level in, as for the condition of an `if`.
+  at = subject.gen.indent
+  g = emit(subject.gen, "match #{subject.text} with")
+  terminal = true
+  for arm in node.children.drop(1)
+    return error(refuse(arm, "a guard in a case arm")) if arm.children.size != 2
+
+    statements = arm.children[1].children
+    pattern = try pattern_text(arm.children[0], statements)
+    g = emit(g, "| #{pattern} =>")
+    body = try block(functions, g.with(indent: at + 2), statements, last)
+    terminal = terminal and body.terminal
+    g = try closed(body)
+    g = g.with(indent: at)
+  end
+  ok(g.with(terminal: terminal))
+end
+
+# A pattern of one level: `_`, `none`, `some(x)` or a variant of an enum of the file with its slots. A binding the arm
+# does not read is `_`, so Lean does not warn about it.
+def pattern_text(pattern: Analysis.Node, statements: List[Analysis.Node]) -> Result[String]
+  return ok("_") if pattern.kind == "wildcard"
+  return error(refuse(pattern, "the pattern #{pattern.kind}")) if pattern.kind != "variant"
+
+  target = pattern.target
+  outside = target == "ok" or target == "error" or target.include?("::")
+  return error(refuse(pattern, "the pattern #{target}")) if outside
+
+  slots: List[String] = []
+  for slot in pattern.children
+    if slot.kind == "bind"
+      slots = slots.push(choose(reads(statements, slot.text), ident(slot.text), "_"))
+    elsif slot.kind == "skip"
+      slots = slots.push("_")
+    else
+      return error(refuse(slot, "a nested pattern"))
+    end
+  end
+  head = choose(target == "some" or target == "none", target, qualified(target))
+  ok(([head] + slots).join(" "))
+end
+
+def reads(nodes: List[Analysis.Node], name: String) -> Bool
+  nodes.any? { |node| (node.kind == "local" and node.text == name) or reads(node.children, name) }
 end

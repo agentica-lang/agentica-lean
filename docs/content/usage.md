@@ -39,7 +39,7 @@ agentica translator/main.agc --check
 agentica test translator
 ```
 
-- `agentica translator/main.agc` writes the generated file of each job of `translator/main.agc`, such as `Agentica/Std/Binary.lean`, `Agentica/Samples/Loops.lean`, `Agentica/Samples/Lists.lean` and `Agentica/Ml/Tensor/ShapeRules.lean`.
+- `agentica translator/main.agc` writes the generated file of each job of `translator/main.agc`, such as `Agentica/Std/Binary.lean`, `Agentica/Samples/Loops.lean`, `Agentica/Samples/Lists.lean`, `Agentica/Samples/Records.lean` and `Agentica/Ml/Tensor/ShapeRules.lean`.
 - `--check` translates again in memory and exits 1 with the list of files that differ. CI runs it, so a stale file fails the build.
 - `agentica test translator` runs the translator's own tests.
 
