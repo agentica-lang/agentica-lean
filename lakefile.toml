@@ -1,5 +1,5 @@
 name = "agentica-lean"
-version = "0.1.0"
+version = "0.1.1"
 defaultTargets = ["Agentica", "Check", "diffcases"]
 
 # `Agentica.*` is the root and every module under Agentica/: each is built,
