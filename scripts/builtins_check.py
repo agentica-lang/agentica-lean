@@ -282,14 +282,14 @@ def parse_imports(text: str) -> set[str]:
 # --- the differential test -------------------------------------------------
 
 
-def parse_functions(text: str) -> set[str]:
-    """The `FUNCTIONS` set of `scripts/difftest.py`, read as data."""
+def parse_functions(text: str, name: str = "FUNCTIONS") -> set[str]:
+    """The `FUNCTIONS` set (or another set) of `scripts/difftest.py`, read as data."""
     for node in ast.parse(text).body:
         if isinstance(node, ast.Assign) and any(
-                isinstance(t, ast.Name) and t.id == "FUNCTIONS" for t in node.targets):
+                isinstance(t, ast.Name) and t.id == name for t in node.targets):
             values = ast.literal_eval(node.value)
             return {str(v) for v in values}
-    raise ValueError("scripts/difftest.py: no FUNCTIONS assignment found")
+    raise ValueError(f"scripts/difftest.py: no {name} assignment found")
 
 
 def parse_calls(text: str) -> dict[str, int]:
@@ -337,7 +337,9 @@ def check(root: pathlib.Path) -> tuple[int, list[str]]:
     entries = parse_translator((root / "translator/lean.agc").read_text(encoding="utf-8"))
     defs = parse_prelude(root)
     imports = parse_imports((root / "Agentica.lean").read_text(encoding="utf-8"))
-    functions = parse_functions((root / "scripts/difftest.py").read_text(encoding="utf-8"))
+    difftest = (root / "scripts/difftest.py").read_text(encoding="utf-8")
+    functions = parse_functions(difftest)
+    planted = parse_functions(difftest, "PLANTED")
     calls = parse_calls((root / "diff/run.agc").read_text(encoding="utf-8"))
     diff_raw = (root / "Diff/Main.lean").read_text(encoding="utf-8")
     diff = strip_lean_comments(diff_raw)
@@ -401,7 +403,7 @@ def check(root: pathlib.Path) -> tuple[int, list[str]]:
         if f'"{fn}"' not in diff:
             errors.append(f"FUNCTIONS entry {fn!r} has no case literal in Diff/Main.lean")
     for name in sorted(calls):
-        if name not in functions and name + "?" not in functions:
+        if name not in functions and name + "?" not in functions and name not in planted:
             errors.append(f"call_{name} in diff/run.agc has no entry in FUNCTIONS")
     for fn in sorted(set(re.findall(r'fn\s*:=\s*"([^"]+)"', diff))):
         if fn not in functions:

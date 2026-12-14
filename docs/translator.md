@@ -188,14 +188,15 @@ design fixes:
   are written by hand in their own modules beside the generated file. A
   regenerated translation never carries a proof with it, and a law that stops
   holding breaks that module.
-- **Laws over ml.** `ml/shape_laws.agc` states `tiled_key_head_in_range` (with
-  the precondition `tiled_key_head_valid`) and `offset_in_range` (with
-  `offset_valid`) over the pinned vendor functions. A law cannot live in the
-  vendor file, which is pinned, so the job names that file's translation in
-  `imports`, and the call is written by its full name. `offset_in_range`
-  restates the contract that `Agentica/Model/Offset.lean` proves (`offset_lt`)
-  over the translated code: the model stays as proof scaffolding, and the law
-  is the statement a reader meets.
+- **Laws over ml.** `ml/shape_laws.agc` states laws over the pinned vendor
+  functions, such as `tiled_key_head_in_range` (with the precondition
+  `tiled_key_head_valid`), `offset_in_range` (with `offset_valid`) and
+  `split_landing_keeps_device` (with `split_landing_valid`). A law cannot live
+  in the vendor file, which is pinned, so the job names that file's
+  translation in `imports`, and the call is written by its full name.
+  `offset_in_range` restates the contract that `Agentica/Model/Offset.lean`
+  proves (`offset_lt`) over the translated code: the model stays as proof
+  scaffolding, and the law is the statement a reader meets.
 - **The differential test.** A law, and its precondition, run as ordinary
   `Bool` functions on both sides (`ten_div_mul` halts at `0` with a division
   by zero, where `small_divisor` is false). `scripts/lawtest.py` runs each law
@@ -218,8 +219,8 @@ design fixes:
 - `Agentica/Ml/Tensor/TorchShapes.lean` is from ml's `tensor/src/torch_shapes.agc`
   at `ml-commit`. At ml main that file is gone: `volume` moved to
   `tensor/src/shapes.agc`, with an overflow check and a second `List`
-  interpolation. The next `ml-commit` bump must move this job and the
-  `LINE:COLUMN` of its cutoff. `scripts/ml-drift.sh` watches only
+  interpolation (ml#671). A bump of `ml-commit` past ml#671 must move this job
+  and the `LINE:COLUMN` of its cutoff. `scripts/ml-drift.sh` watches only
   `shape_rules.agc`.
 - `--check` translates again in memory and exits 1 naming each stale file. CI
   runs it with the pinned release.

@@ -52,6 +52,9 @@ FUNCTIONS = {
     "split_landing_keeps_device",
 }
 MIN_CASES = 40
+# `call_` functions of diff/run.agc that only `scripts/lawtest.py --self-test`
+# runs: planted bugs, with no cases of their own.
+PLANTED = {"split_landing_unchecked"}
 # A case whose Lean result is a cutoff (`Agentica.cutoff`, an expression the
 # translation leaves out) is not compared: the VM still runs it, and must give
 # a result. Only these functions reach one (`cutoffs` in translator/main.agc,
