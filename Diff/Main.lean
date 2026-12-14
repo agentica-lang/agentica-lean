@@ -743,7 +743,9 @@ def recordCases (a b c : Int) : List Case :=
    { fn := "capped_or", args := [toString a, toString b, toString c],
      expected := showM (Samples.Records.capped_or x y z) },
    { fn := "normalize_twice", args := [toString a, toString b],
-     expected := showBoolM (Samples.Records.normalize_twice x y) }]
+     expected := showBoolM (Samples.Records.normalize_twice x y) },
+   { fn := "build_order", args := [toString a, toString b],
+     expected := showM (Samples.Records.build_order x y) }]
 
 /-- The fixed cases: the edges of every function. -/
 def fixedCases : List Case := Id.run do

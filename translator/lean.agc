@@ -238,6 +238,12 @@ BUILTINS = {
 }
 LIST_AT = Builtin(lean: "Agentica.List.at", halts: true, module: LIST)
 LIST_PLUS = Builtin(lean: "Agentica.List.plus", halts: false, module: "Agentica.Prelude.List.Plus")
+# The short names the translation writes, which a struct or enum of the file must not take: a type named `AInt` would
+# stand for the prelude's in every signature after it.
+RESERVED_TYPES = Set.new([
+  "AInt", "M", "Option", "Pure", "Unit", "Bool", "Nat", "Int", "String", "List", "Bytes", "Result", "Except",
+  "RuntimeError", "Agentica", "AUInt8", "AUInt16", "AUInt32", "AUInt64", "AInt8", "AInt16", "AInt32",
+])
 # The sized integer types, by their Lean names (`Agentica/Prelude/Sized.lean`).
 SIZED = {
   "UInt8": "AUInt8",
@@ -270,7 +276,7 @@ KEYWORDS = Set.new([
   "macro_rules", "match", "mutual", "mut", "namespace", "noncomputable", "nofun", "nomatch", "notation", "omit",
   "opaque", "open", "partial", "postfix", "prefix", "private", "protected", "public", "renaming", "return", "rfl",
   "section", "set_option", "show", "structure", "suffices", "syntax", "termination_by", "then", "theorem", "try",
-  "universe", "unless", "variable", "where", "with",
+  "universe", "unless", "variable", "where", "with", "Type", "Prop", "Sort", "sorry", "admit",
 ])
 
 # A Lean term and the generator after it: `atom` when it needs no parentheses as an argument, `hoisted` when making
@@ -1192,6 +1198,7 @@ def visit_type(decls: Map[String, Analysis.Item], name: String, path: List[Strin
   return error("the type #{name} of another file is a later step") if !decls.key?(name)
 
   item = decls[name]
+  return error("the type #{name}: its name is one the translation writes") if RESERVED_TYPES.include?(name)
   return error("the type #{name}: generic types are a later step") if item.signature.include?("[")
   return error("the struct #{name}: private fields are a later step") if !item.private_range.empty?
 
@@ -1199,6 +1206,8 @@ def visit_type(decls: Map[String, Analysis.Item], name: String, path: List[Strin
   lines: List[String] = []
   modules = t.modules
   for f in item.fields
+    return error("the struct #{name}: a field named mk is the name of its Lean constructor") if f.name == "mk"
+
     ft = try field_type(f.type, decls, "the field #{name}.#{f.name}")
     for ref in ft.refs
       t = try visit_type(decls, ref, path.push(name), t)
@@ -1345,6 +1354,8 @@ def qualified(name: String) -> String = name.split(".").map { |part| ident(part)
 # variant. An arm that does not leave the function ends with `pure ()`, as a branch of an `if` does.
 def case_statement(functions: Map[String, Analysis.Body], gen: Gen, node: Analysis.Node, last: Bool) -> Result[Gen]
   subject = try expr(functions, gen, node.children[0], true)
+  # A `try` in the subject puts the rest of the block one level in, as for the condition of an `if`.
+  at = subject.gen.indent
   g = emit(subject.gen, "match #{subject.text} with")
   terminal = true
   for arm in node.children.drop(1)
@@ -1353,10 +1364,10 @@ def case_statement(functions: Map[String, Analysis.Body], gen: Gen, node: Analys
     statements = arm.children[1].children
     pattern = try pattern_text(arm.children[0], statements)
     g = emit(g, "| #{pattern} =>")
-    body = try block(functions, g.with(indent: gen.indent + 2), statements, last)
+    body = try block(functions, g.with(indent: at + 2), statements, last)
     terminal = terminal and body.terminal
     g = try closed(body)
-    g = g.with(indent: gen.indent)
+    g = g.with(indent: at)
   end
   ok(g.with(terminal: terminal))
 end

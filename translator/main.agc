@@ -37,7 +37,7 @@ JOBS = [
   ),
   Lean.Job(
     source: "samples/records.agc",
-    roots: ["normalize", "end_of", "capped", "capped_or", "normalize_twice"],
+    roots: ["normalize", "end_of", "capped", "capped_or", "build_order", "normalize_twice"],
     laws: ["normalize_twice"],
     path: "Agentica/Samples/Records.lean",
     namespace: "Agentica.Samples.Records",

@@ -1194,3 +1194,82 @@ def test_refuses_guards_and_nested_patterns() -> Result[Void]
   AGC
   refused(nested, ["deep"], "deep: line 3:10: a nested pattern is a later step")
 end
+
+def test_writes_a_case_over_a_try() -> Result[Void]
+  source = <<~AGC
+    enum E
+      A
+      B
+    end
+
+    def get(n: Int) -> Result[E]
+      return error("neg") if n < 0
+
+      ok(E.A)
+    end
+
+    def pick(n: Int) -> Result[Int]
+      m = 0
+      case try get(n)
+        E.A -> m = 1
+        E.B -> m = 2
+      end
+      ok(m + 10)
+    end
+  AGC
+  text = try translate(source, ["pick"])
+  start = text.index_of("def pick").unwrap_or(0)
+  stop = text.index_of("\n\nend Agentica.Out").unwrap_or(text.length)
+  Test.eq(
+    text.slice(start, stop - start) + "\n",
+    <<~LEAN,
+    def pick (n : AInt) : M (Result AInt) := do
+      let mut m := (Agentica.AInt.ofInt 0)
+      match ← Agentica.Out.get n with
+      | .error e => return .error e
+      | .ok t1 =>
+        match t1 with
+        | E.A =>
+          m := (Agentica.AInt.ofInt 1)
+          Pure.pure ()
+        | E.B =>
+          m := (Agentica.AInt.ofInt 2)
+          Pure.pure ()
+        let t2 ← Agentica.AInt.add m (Agentica.AInt.ofInt 10)
+        return .ok t2
+  LEAN
+  )
+end
+
+def test_refuses_a_type_named_like_the_translation() -> Result[Void]
+  source = <<~AGC
+    struct AInt
+      flag: Bool
+    end
+
+    def flag(a: AInt) -> Bool = a.flag
+  AGC
+  refused(source, ["flag"], "flag: the type AInt: its name is one the translation writes")
+end
+
+def test_escapes_lean_sorts_and_refuses_a_field_named_mk() -> Result[Void]
+  source = <<~AGC
+    struct Sort
+      sorry: Int
+      admit: Int
+    end
+
+    def total(k: Sort) -> Int = k.sorry
+  AGC
+  text = try translate(source, ["total"])
+  try Test.assert(text.include?("structure «Sort» where\n  «sorry» : AInt\n  «admit» : AInt\n"), text)
+  try Test.assert(text.include?("def total (k : «Sort») : M AInt := do\n  return k.«sorry»"), text)
+  maker = <<~AGC
+    struct Made
+      mk: Int
+    end
+
+    def made(m: Made) -> Int = m.mk
+  AGC
+  refused(maker, ["made"], "made: the struct Made: a field named mk is the name of its Lean constructor")
+end

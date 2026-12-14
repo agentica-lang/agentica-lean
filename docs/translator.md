@@ -117,7 +117,9 @@ all of it.
   `(none : Option T)`. Refused: a construction that leaves a field to its
   default (the typed tree has no default value), a generic struct or enum, a
   struct with private fields (the outline does not list them), a type that
-  holds itself, a type of another file, and a named payload.
+  holds itself, a type of another file, a named payload, a type named like
+  a short name the translation writes (`AInt`, `M`, `Option`, ...), and a
+  field named `mk` (the Lean constructor).
 - **Runtime errors.** A runtime error halts the program, so it is not a
   `Result`: every translated function returns `M T`, with
   `M := Except RuntimeError`, one constructor per diagnostic code

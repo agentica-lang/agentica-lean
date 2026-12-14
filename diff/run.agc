@@ -177,6 +177,8 @@ def call_capped_or(a: Int, b: Int, c: Int) -> String = "int #{Records.capped_or(
 
 def call_normalize_twice(a: Int, b: Int) -> String = "bool #{Records.normalize_twice(a, b)}"
 
+def call_build_order(a: Int, b: Int) -> String = "int #{Records.build_order(a, b)}"
+
 def call_count_even(a: Int, b: Int) -> String = "int #{Loops.count_even(a, b)}"
 
 def call_first_above(a: Int, b: Int) -> String = result_text(Loops.first_above(a, b))
@@ -413,7 +415,7 @@ def arity(name: String) -> Int
     "shift_right_unsigned", "eq", "ne", "lt", "le", "gt", "ge", "at", "read_u16_le", "read_u16_be", "read_u32_le",
     "read_u64_le", "read_i64_le", "read_i16_le", "read_i32_le", "read_u8", "read_i8", "read_u32_be", "read_u64_be",
     "read_i16_be", "read_i32_be", "read_i64_be", "uint64_bit_and", "uint64_shift_right", "sum_range", "count_even",
-    "first_above", "walk", "count_inclusive", "grow", "pairs_to", "walk_from", "normalize_twice",
+    "first_above", "walk", "count_inclusive", "grow", "pairs_to", "walk_from", "normalize_twice", "build_order",
   ]
 
   return 2 if two.any? do |x| x == name end
@@ -784,6 +786,7 @@ def run_case(name: String, args: List[String]) -> String
   a = ints[0]
   b = ints[1]
   return call_normalize_twice(a, b) if name == "normalize_twice"
+  return call_build_order(a, b) if name == "build_order"
   return call_capped(a, b, ints[2]) if name == "capped"
   return call_capped_or(a, b, ints[2]) if name == "capped_or"
   if name == "sum_range"
