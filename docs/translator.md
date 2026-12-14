@@ -7,7 +7,7 @@ translator accepts" (`docs/content/translator.md`).
 
 ## What agentica gives
 
-`std/analysis` (agentica 0.43.0) answers `check`, `outline`, `type_at`,
+`std/analysis` (agentica 0.44.0) answers `check`, `outline`, `type_at`,
 `symbol`, `refs` and `native_modules`, with the same queries in the CLI. It
 also has `bodies` (agentica#1159): the functions of a file with their bodies
 as a typed tree, the resolved call targets and whether each is pure. It is

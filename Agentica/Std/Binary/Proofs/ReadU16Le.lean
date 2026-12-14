@@ -134,7 +134,7 @@ theorem read_u16_le_out_of_range (data : Bytes) (offset : AInt)
 /-! ## The cases compared with agentica
 
 `Binary.read_u16_le` on the bytes `[1, 2, 255]` printed these results (agentica
-0.43.0, by hand); the kernel checks the translation gives the same. -/
+0.44.0, by hand); the kernel checks the translation gives the same. -/
 
 example : read_u16_le Bytes.sample (AInt.ofInt (-1)) =
     pure (.error { kind := "argument", message := (
