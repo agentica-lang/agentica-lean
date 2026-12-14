@@ -24,11 +24,16 @@ raw() {
 }
 
 status=0
+fail() {
+  echo "$1" >&2
+  status=1
+}
 compare() {
   local label=$1 pinned=$2 latest=$3
-  if [ "$pinned" != "$latest" ]; then
-    echo "$label changed at ml main: bump ml-commit" >&2
-    status=1
+  if [ -z "$pinned" ] || [ -z "$latest" ]; then
+    fail "$label: empty text at ml-commit or at ml main"
+  elif [ "$pinned" != "$latest" ]; then
+    fail "$label changed at ml main: bump ml-commit"
   else
     echo "$label at ml main matches ml-commit"
   fi
@@ -40,9 +45,8 @@ done
 
 pinned_guards=$(raw tensor/src/tensor.agc "$commit" | window_guards)
 latest_guards=$(raw tensor/src/tensor.agc main | window_guards)
-if [ -z "$pinned_guards" ]; then
-  echo "tensor/src/tensor.agc: no check_window at ml-commit" >&2
-  status=1
+if [ "$(grep -c '^def check_window' <<<"$pinned_guards")" != 2 ]; then
+  fail "tensor/src/tensor.agc at ml-commit does not hold both check_window and check_window_fits"
 fi
 compare "check_window and check_window_fits of tensor/src/tensor.agc" "$pinned_guards" "$latest_guards"
 exit "$status"

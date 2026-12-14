@@ -482,28 +482,26 @@ theorem volume_fits_iff (l : _root_.List AInt) :
       simp only [pure, Except.pure, Bool.false_eq_true, ↓reduceIte, AInt.ge, v1] at h
       have h1 : 1 ≤ b'.bits.toInt := by simpa using h
       simpa using hiff.mp h1
-  · rintro ⟨hnn, hz | hfit⟩
+  · rintro ⟨hnn, hzp⟩
+    by_cases hz : ∃ d ∈ l, d.bits.toInt = 0
     · obtain ⟨b', z', e, hz'⟩ := fits_loop_nonneg l hnn (AInt.ofInt 9223372036854775807) false (by simp)
       have hzt : z' = true := hz'.mpr (Or.inr hz)
       rw [volume_fits_of_loop l _ e]
       simp [hzt, pure, Except.pure]
-    · by_cases hz : ∃ d ∈ l, d.bits.toInt = 0
-      · obtain ⟨b', z', e, hz'⟩ := fits_loop_nonneg l hnn (AInt.ofInt 9223372036854775807) false (by simp)
-        have hzt : z' = true := hz'.mpr (Or.inr hz)
-        rw [volume_fits_of_loop l _ e]
-        simp [hzt, pure, Except.pure]
-      · have hp : ∀ d ∈ l, 1 ≤ d.bits.toInt := by
-          intro d hd
-          have := hnn d hd
-          by_cases h0 : d.bits.toInt = 0
-          · exact absurd ⟨d, hd, h0⟩ hz
-          · omega
-        obtain ⟨b', eb, hb0, hiff⟩ := fits_loop_pos l hp (AInt.ofInt 9223372036854775807) false (by simp)
-        have h1 : 1 ≤ b'.bits.toInt := hiff.mpr (by simpa using hfit)
-        rw [volume_fits_of_loop l _ eb]
-        simp only [pure, Except.pure, Bool.false_eq_true, ↓reduceIte, AInt.ge, v1]
-        simp [h1]
+    · have hfit : prod l ≤ 9223372036854775807 := hzp.resolve_left hz
+      have hp : ∀ d ∈ l, 1 ≤ d.bits.toInt := by
+        intro d hd
+        have := hnn d hd
+        by_cases h0 : d.bits.toInt = 0
+        · exact absurd ⟨d, hd, h0⟩ hz
+        · omega
+      obtain ⟨b', eb, hb0, hiff⟩ := fits_loop_pos l hp (AInt.ofInt 9223372036854775807) false (by simp)
+      have h1 : 1 ≤ b'.bits.toInt := hiff.mpr (by simpa using hfit)
+      rw [volume_fits_of_loop l _ eb]
+      simp only [pure, Except.pure, Bool.false_eq_true, ↓reduceIte, AInt.ge, v1]
+      simp [h1]
 
+/-- Where `volume_fits` is `.ok true`, no dimension is negative and the product fits (or a dimension is 0). -/
 theorem volume_fits_ok (l : _root_.List AInt) (h : Laws.volume_fits l = .ok true) :
     (∀ d ∈ l, 0 ≤ d.bits.toInt) ∧ ((∃ d ∈ l, d.bits.toInt = 0) ∨ prod l ≤ 9223372036854775807) :=
   (volume_fits_iff l).mp h
