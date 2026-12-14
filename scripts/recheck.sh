@@ -7,38 +7,72 @@
 #   2. leanexport writes the environment of `Agentica` (the root imports every
 #      module) and nanoda, a type checker written apart from Lean's kernel,
 #      checks all of it, with only propext, Classical.choice and Quot.sound
-#      permitted as axioms.
+#      permitted as axioms. It must check at least MIN_DECLARATIONS.
 # --self-test builds tests/RecheckFixture.lean in a temporary copy of the
 # project (a false theorem added with the kernel check off, which the build
-# and the axiom check accept) and requires both checkers to reject it.
+# and the axiom check accept) and requires both checkers to reject it, and
+# nanoda to pass a true theorem of the same module.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-bin=$(dirname "$(lake env which lean)")
-nanoda=$bin/nanoda_bin
+# Lean 4.35.0 with Agentica exports 63439; fewer means part of the
+# environment was not checked. Lower it only with a toolchain that has fewer.
+MIN_DECLARATIONS=60000
+# nanoda's success line, with `print_axioms` off. (With it on, a success
+# also lists the pretty printer error "Unable to print axioms".) It may name
+# the axioms it skipped: exported (Lean core declares `sorryAx`) but not
+# permitted, so not added, and no checked declaration uses them, or nanoda
+# would fail on that declaration.
+SUCCESS='^Checked ([0-9]+) declarations with no errors(, skipping exported but unpermitted axioms \[.*\])?$'
+
+lean=$(lake env bash -c 'command -v lean')
+nanoda=$(dirname "$lean")/nanoda_bin
+if [ ! -x "$nanoda" ]; then
+  echo "nanoda_bin not found at $nanoda"
+  exit 1
+fi
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
+export_file=$tmp/export.ndjson
 
 # run_nanoda MODULE [CONSTANT...]: exports MODULE (only the CONSTANTs and what
-# they use, when given) and checks the export. Prints nanoda's output.
+# they use, when given) and checks the export with nanoda. Prints nanoda's
+# output. Returns 2 when the export or the setup fails, so that only nanoda's
+# own answer is 0 or 1.
 run_nanoda() {
   local module=$1
   shift
   local args=("$module")
   if [ "$#" -gt 0 ]; then args+=(-- "$@"); fi
-  lake env leanexport "${args[@]}" >"$tmp/export.ndjson"
-  cat >"$tmp/nanoda.json" <<JSON
+  if ! lake env leanexport "${args[@]}" >"$export_file"; then
+    echo "leanexport $module failed"
+    return 2
+  fi
+  if [ ! -s "$export_file" ]; then
+    echo "leanexport $module wrote nothing"
+    return 2
+  fi
+  if ! cat >"$tmp/nanoda.json" <<JSON; then
 {
-  "export_file_path": "$tmp/export.ndjson",
+  "export_file_path": "$export_file",
   "use_stdin": false,
   "permitted_axioms": ["propext", "Classical.choice", "Quot.sound"],
   "unpermitted_axiom_hard_error": false,
   "nat_extension": true,
   "string_extension": true,
+  "num_threads": 4,
+  "print_axioms": false,
   "print_success_message": true
 }
 JSON
-  "$nanoda" "$tmp/nanoda.json" 2>&1
+    echo "cannot write the nanoda configuration"
+    return 2
+  fi
+  "$nanoda" "$tmp/nanoda.json" 2>&1 || return 1
+}
+
+export_size() {
+  du -h "$export_file" 2>/dev/null | cut -f1
 }
 
 if [ "${1:-}" = "--self-test" ]; then
@@ -61,12 +95,24 @@ if [ "${1:-}" = "--self-test" ]; then
     echo "$output"
     status=1
   fi
-  if output=$(run_nanoda Agentica.RecheckFixture recheckFixtureUses); then
+  # The same pipeline passes a true theorem of the module.
+  rc=0
+  output=$(run_nanoda Agentica.RecheckFixture recheckFixtureTrue) || rc=$?
+  if [ "$rc" -ne 0 ] || ! grep -Eq "$SUCCESS" <<<"$output"; then
+    echo "nanoda did not pass the true theorem of the fixture (status $rc, export $(export_size))"
+    echo "$output"
+    status=1
+  fi
+  # nanoda rejects the false one: its type check asserts that the type of
+  # the proof is the stated type, and panics.
+  rc=0
+  output=$(run_nanoda Agentica.RecheckFixture recheckFixtureUses) || rc=$?
+  if [ "$rc" -eq 0 ]; then
     echo "nanoda passed the fixture"
     echo "$output"
     status=1
-  elif grep -qF "no typechecker errors" <<<"$output"; then
-    echo "nanoda failed on the fixture but reported no type error"
+  elif [ "$rc" -ne 1 ] || ! grep -qF 'assertion failed: self.def_eq' <<<"$output"; then
+    echo "nanoda did not reject the fixture by a type check (status $rc, export $(export_size))"
     echo "$output"
     status=1
   fi
@@ -80,16 +126,21 @@ if ! output=$(lake env leanchecker Agentica 2>&1); then
   echo "$output"
   status=1
 fi
-if ! output=$(run_nanoda Agentica); then
-  echo "nanoda rejects the environment of Agentica"
-  echo "$output"
-  status=1
-elif ! line=$(grep -E '^Checked [0-9]+ declarations with no typechecker errors' <<<"$output"); then
-  echo "nanoda did not report a clean check"
+rc=0
+output=$(run_nanoda Agentica) || rc=$?
+line=$(grep -E "$SUCCESS" <<<"$output" || true)
+if [ "$rc" -ne 0 ] || [ -z "$line" ]; then
+  echo "nanoda rejects the environment of Agentica (status $rc, export $(export_size))"
   echo "$output"
   status=1
 else
-  echo "nanoda: ${line%%,*}"
+  count=$(sed -E "s/$SUCCESS/\1/" <<<"$line")
+  if [ "$count" -lt "$MIN_DECLARATIONS" ]; then
+    echo "nanoda checked $count declarations, fewer than $MIN_DECLARATIONS (export $(export_size))"
+    status=1
+  else
+    echo "nanoda: checked $count declarations (export $(export_size))${line#*declarations with no errors}"
+  fi
 fi
 if [ "$status" -eq 0 ]; then echo "recheck.sh: ok"; fi
 exit "$status"

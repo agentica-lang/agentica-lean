@@ -115,10 +115,11 @@ scripts/lawtest.py   runs every law on agentica over the difftest's inputs
 - `scripts/check.sh`: the imports of `Agentica.lean`, the banned escapes, and
   a test that the axiom check fails on a bad fixture. Run it after the build.
 - `scripts/recheck.sh` (and `--self-test`): the proofs again, through
-  `leanchecker` and the independent kernel `nanoda` (about 4 minutes and
+  `leanchecker` and the independent kernel `nanoda` (about 3 minutes and
   3.6 GB). Run it after the build. A proof Lean accepts can still be one
-  nanoda's checker cannot finish (`matmul_shape_transpose` had to compare
-  each side to its value, not the two sides by `rfl`).
+  nanoda cannot finish: on `matmul_shape_transpose`, an `rfl` between two
+  calls, its def-eq search overflowed the stack, and the proof now compares
+  each side to its value. A new deep `rfl` proof may need the same.
 - `agentica translator/main.agc`: write the translations; `--check` fails
   on a stale one. `agentica test translator`: the translator's tests. CI runs
   both, with `agentica fmt --check` and `agentica lint --strict`.

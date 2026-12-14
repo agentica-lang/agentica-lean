@@ -22,7 +22,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     env:
       # elan is pinned here; the Lean version is pinned by lean-toolchain.
       ELAN_VERSION: 4.2.4
