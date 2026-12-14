@@ -23,7 +23,7 @@ MIN_DECLARATIONS=60000
 MIN_CONTROL=30
 # A translated function and a hand proof that the export must hold, so the
 # floor is not met by Lean core alone.
-REQUIRED=(matmul_shape_transpose volume_matches_law_holds)
+REQUIRED=(matmul_shape_transpose volume_exact_law_holds)
 # nanoda's success line, with `print_axioms` off. (With it on, a success
 # also lists the pretty printer error "Unable to print axioms".) It may name
 # the axioms it skipped: exported (Lean core declares `sorryAx`) but not

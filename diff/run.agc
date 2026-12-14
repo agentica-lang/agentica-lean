@@ -17,14 +17,19 @@ import Records from "../samples/records"
 import Reference from "../vendor/ml/tensor/src/reference"
 import ShapeRules from "../vendor/ml/tensor/src/shape_rules"
 import ShapeLaws from "../ml/shape_laws"
-import TorchShapes from "../vendor/ml/tensor/src/torch_shapes"
+import Shapes from "../vendor/ml/tensor/src/shapes"
 import Types from "../vendor/ml/tensor/src/types"
 
 # The argument kinds of each function of ml's ShapeRules: `l` a list of Ints, `i` an Int, `b` a Bool.
 SHAPE_ARGS = {
   "gqa_group": "ii", "gqa_kv_head": "ii", "gqa_folded_query": "li", "gqa_scores_shape": "lii", "gqa_full_scores": "li",
   "gqa_context_shape": "lii", "gqa_batch_dims": "", "folded_index": "iiii", "offset": "ll", "offset_volume": "l",
-  "volume": "l", "volume_valid": "l", "volume_matches": "l", "offset_valid": "ll", "offset_in_range": "ll",
+  "volume": "l", "volume_fits": "l", "volume_exact": "l", "offset_valid": "ll", "offset_in_range": "ll",
+  "windowed_length": "iiii", "window_valid": "iiii", "windowed_length_counts": "iiii", "window_valid_unguarded": "iiii", "volume_nonneg": "l",
+  "conv1d_output_shape": "liiii", "avg_pool1d_output_shape": "liii", "conv2d_output_shape": "liiiii",
+  "pool2d_output_shape": "liii", "window1d_valid": "liii", "conv1d_valid": "liiii", "conv1d_shape_counts": "liiii",
+  "avg_pool1d_shape_counts": "liii", "window2d_valid": "liiii", "conv2d_valid": "liiiii",
+  "conv2d_shape_counts": "liiiii", "pool2d_valid": "liii", "pool2d_shape_counts": "liii",
   "matmul_rhs_contract": "b", "matmul_lhs_contract": "", "matmul_shape": "lli", "batch_matmul_batch": "i",
   "batch_matmul_contract": "i", "broadcast_dims": "ii", "broadcast_mismatch": "ll", "free_slot": "li",
   "slot_width": "ii", "slot_of_row": "i", "slot_write_index": "ii", "slot_write_axes": "", "slot_prefill_start": "i",
@@ -468,11 +473,94 @@ def call_offset(shape: List[Int], index: List[Int]) -> String = "int #{ShapeRule
 
 def call_offset_volume(shape: List[Int]) -> String = "int #{ShapeLaws.offset_volume(shape)}"
 
-def call_volume(shape: List[Int]) -> String = result_text(TorchShapes.volume(shape))
+def call_volume(shape: List[Int]) -> String = result_text(Shapes.volume(shape))
 
-def call_volume_valid(shape: List[Int]) -> String = "bool #{ShapeLaws.volume_valid(shape)}"
+def call_volume_fits(shape: List[Int]) -> String = "bool #{ShapeLaws.volume_fits(shape)}"
 
-def call_volume_matches(shape: List[Int]) -> String = "bool #{ShapeLaws.volume_matches(shape)}"
+def call_volume_exact(shape: List[Int]) -> String = "bool #{ShapeLaws.volume_exact(shape)}"
+
+def call_windowed_length(length: Int, kernel: Int, stride: Int, padding: Int) -> String
+  "int #{Shapes.windowed_length(length, kernel, stride, padding)}"
+end
+
+def call_window_valid(length: Int, kernel: Int, stride: Int, padding: Int) -> String
+  "bool #{ShapeLaws.window_valid(length, kernel, stride, padding)}"
+end
+
+def call_windowed_length_counts(length: Int, kernel: Int, stride: Int, padding: Int) -> String
+  "bool #{ShapeLaws.windowed_length_counts(length, kernel, stride, padding)}"
+end
+
+# `window_valid` without its check that the padded length holds a window (`length + 2 * padding >= kernel`):
+# `scripts/lawtest.py --self-test` runs the law `windowed_length_counts` under it and requires the law to fail, at
+# length 1, kernel 2, stride 2, which counts one window that does not fit. A copy of `window_valid` in
+# `ml/shape_laws.agc`: a change there changes it too.
+def call_window_valid_unguarded(length: Int, kernel: Int, stride: Int, padding: Int) -> String
+  return "bool false" if stride < 1 or padding < 0 or length < 1
+  "bool #{kernel >= 0 and length + 2 * padding - kernel < 9223372036854775807}"
+end
+
+# `volume_fits` without its check that the product fits: `scripts/lawtest.py --self-test` runs the law `volume_exact`
+# under it and requires the law to halt, at a shape whose `volume` is an `error`.
+def call_volume_nonneg(shape: List[Int]) -> String
+  for d in shape
+    return "bool false" if d < 0
+  end
+
+  "bool true"
+end
+
+def call_conv1d_output_shape(shape: List[Int], out_channels: Int, kernel: Int, stride: Int, padding: Int) -> String
+  "list #{ints_text(Shapes.conv1d_output_shape(shape, out_channels, kernel, stride, padding))}"
+end
+
+def call_avg_pool1d_output_shape(shape: List[Int], kernel: Int, stride: Int, padding: Int) -> String
+  "list #{ints_text(Shapes.avg_pool1d_output_shape(shape, kernel, stride, padding))}"
+end
+
+def call_conv2d_output_shape(shape: List[Int], out_channels: Int, kh: Int, kw: Int, stride: Int, padding: Int) -> String
+  "list #{ints_text(Shapes.conv2d_output_shape(shape, out_channels, kh, kw, stride, padding))}"
+end
+
+def call_pool2d_output_shape(shape: List[Int], kernel: Int, stride: Int, padding: Int) -> String
+  "list #{ints_text(Shapes.pool2d_output_shape(shape, kernel, stride, padding))}"
+end
+
+def call_window1d_valid(shape: List[Int], kernel: Int, stride: Int, padding: Int) -> String
+  "bool #{ShapeLaws.window1d_valid(shape, kernel, stride, padding)}"
+end
+
+def call_conv1d_valid(shape: List[Int], out_channels: Int, kernel: Int, stride: Int, padding: Int) -> String
+  "bool #{ShapeLaws.conv1d_valid(shape, out_channels, kernel, stride, padding)}"
+end
+
+def call_conv1d_shape_counts(shape: List[Int], out_channels: Int, kernel: Int, stride: Int, padding: Int) -> String
+  "bool #{ShapeLaws.conv1d_shape_counts(shape, out_channels, kernel, stride, padding)}"
+end
+
+def call_avg_pool1d_shape_counts(shape: List[Int], kernel: Int, stride: Int, padding: Int) -> String
+  "bool #{ShapeLaws.avg_pool1d_shape_counts(shape, kernel, stride, padding)}"
+end
+
+def call_window2d_valid(shape: List[Int], kh: Int, kw: Int, stride: Int, padding: Int) -> String
+  "bool #{ShapeLaws.window2d_valid(shape, kh, kw, stride, padding)}"
+end
+
+def call_conv2d_valid(shape: List[Int], out_channels: Int, kh: Int, kw: Int, stride: Int, padding: Int) -> String
+  "bool #{ShapeLaws.conv2d_valid(shape, out_channels, kh, kw, stride, padding)}"
+end
+
+def call_conv2d_shape_counts(shape: List[Int], out_channels: Int, kh: Int, kw: Int, stride: Int, padding: Int) -> String
+  "bool #{ShapeLaws.conv2d_shape_counts(shape, out_channels, kh, kw, stride, padding)}"
+end
+
+def call_pool2d_valid(shape: List[Int], kernel: Int, stride: Int, padding: Int) -> String
+  "bool #{ShapeLaws.pool2d_valid(shape, kernel, stride, padding)}"
+end
+
+def call_pool2d_shape_counts(shape: List[Int], kernel: Int, stride: Int, padding: Int) -> String
+  "bool #{ShapeLaws.pool2d_shape_counts(shape, kernel, stride, padding)}"
+end
 
 def call_offset_valid(shape: List[Int], index: List[Int]) -> String = "bool #{ShapeLaws.offset_valid(shape, index)}"
 
@@ -684,8 +772,26 @@ def run_shape_case(name: String, args: List[String]) -> String
     "offset" -> call_offset(lists[0], lists[1])
     "offset_volume" -> call_offset_volume(lists[0])
     "volume" -> call_volume(lists[0])
-    "volume_valid" -> call_volume_valid(lists[0])
-    "volume_matches" -> call_volume_matches(lists[0])
+    "volume_fits" -> call_volume_fits(lists[0])
+    "volume_exact" -> call_volume_exact(lists[0])
+    "windowed_length" -> call_windowed_length(ints[0], ints[1], ints[2], ints[3])
+    "window_valid" -> call_window_valid(ints[0], ints[1], ints[2], ints[3])
+    "windowed_length_counts" -> call_windowed_length_counts(ints[0], ints[1], ints[2], ints[3])
+    "volume_nonneg" -> call_volume_nonneg(lists[0])
+    "window_valid_unguarded" -> call_window_valid_unguarded(ints[0], ints[1], ints[2], ints[3])
+    "conv1d_output_shape" -> call_conv1d_output_shape(lists[0], ints[0], ints[1], ints[2], ints[3])
+    "avg_pool1d_output_shape" -> call_avg_pool1d_output_shape(lists[0], ints[0], ints[1], ints[2])
+    "conv2d_output_shape" -> call_conv2d_output_shape(lists[0], ints[0], ints[1], ints[2], ints[3], ints[4])
+    "pool2d_output_shape" -> call_pool2d_output_shape(lists[0], ints[0], ints[1], ints[2])
+    "window1d_valid" -> call_window1d_valid(lists[0], ints[0], ints[1], ints[2])
+    "conv1d_valid" -> call_conv1d_valid(lists[0], ints[0], ints[1], ints[2], ints[3])
+    "conv1d_shape_counts" -> call_conv1d_shape_counts(lists[0], ints[0], ints[1], ints[2], ints[3])
+    "avg_pool1d_shape_counts" -> call_avg_pool1d_shape_counts(lists[0], ints[0], ints[1], ints[2])
+    "window2d_valid" -> call_window2d_valid(lists[0], ints[0], ints[1], ints[2], ints[3])
+    "conv2d_valid" -> call_conv2d_valid(lists[0], ints[0], ints[1], ints[2], ints[3], ints[4])
+    "conv2d_shape_counts" -> call_conv2d_shape_counts(lists[0], ints[0], ints[1], ints[2], ints[3], ints[4])
+    "pool2d_valid" -> call_pool2d_valid(lists[0], ints[0], ints[1], ints[2])
+    "pool2d_shape_counts" -> call_pool2d_shape_counts(lists[0], ints[0], ints[1], ints[2])
     "offset_valid" -> call_offset_valid(lists[0], lists[1])
     "offset_in_range" -> call_offset_in_range(lists[0], lists[1])
     "matmul_rhs_contract" -> call_matmul_rhs_contract(flags[0])
@@ -917,39 +1023,52 @@ def run_case(name: String, args: List[String]) -> String
   call_ge(a, b)
 end
 
+# Runs the case of one line of the cases file whose id is at least `start`. Only `call_` functions may halt.
+def run_line(line: String, start: Int) -> Void
+  fields = line.split("\t")
+  if line == "" or fields.size != 4
+    if line != ""
+      puts("harness bad line: #{line}")
+    end
+    return
+  end
+
+  id = fields[0].to_i
+  if not id.ok?
+    puts("harness bad id: #{line}")
+    return
+  end
+
+  if id.unwrap! >= start
+    case_args: List[String] = []
+    if fields[2] != ""
+      case_args = fields[2].split(" ")
+    end
+    found = run_case(fields[1], case_args)
+    puts("#{id.unwrap!}\t#{found}")
+    IO.flush()
+  end
+end
+
+# The cases file is read a line at a time: it is over the 1 MiB that `File.read_text` reads.
 def main() -> Void
   args = System.args()
   if args.size != 2
     puts("harness usage: run.agc CASES.tsv START")
     return
   end
-  text = File.read_text(args[0])
+
   start = args[1].to_i
-  if not text.ok? or not start.ok?
+  if not start.ok?
     puts("harness cannot read #{args[0]} or start #{args[1]}")
     return
   end
-  for line in text.unwrap!.split("\n")
-    fields = line.split("\t")
-    if line == "" or fields.size != 4
-      if line != ""
-        puts("harness bad line: #{line}")
-      end
-      next
-    end
-    id = fields[0].to_i
-    if not id.ok?
-      puts("harness bad id: #{line}")
-      next
-    end
-    if id.unwrap! >= start.unwrap!
-      case_args: List[String] = []
-      if fields[2] != ""
-        case_args = fields[2].split(" ")
-      end
-      found = run_case(fields[1], case_args)
-      puts("#{id.unwrap!}\t#{found}")
-      IO.flush()
-    end
+
+  read = File.each_line(args[0], 1048576) do |line|
+    run_line(line, start.unwrap!)
+    ok()
+  end
+  if not read.ok?
+    puts("harness cannot read #{args[0]} or start #{args[1]}")
   end
 end

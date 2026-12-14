@@ -15,8 +15,12 @@ import Agentica.Ml.Tensor.ShapeRules.Proofs.SplitLanding
 import Agentica.Ml.Tensor.ShapeRules.Proofs.TiledHeads
 import Agentica.Ml.Tensor.ShapeRules.Proofs.TiledKeyHeadRange
 import Agentica.Ml.Tensor.ShapeRules.Proofs.Ple
+import Agentica.Ml.Tensor.ShapeRules.Proofs.Steps
 import Agentica.Ml.Tensor.ShapeRules.Proofs.Volume
-import Agentica.Ml.Tensor.TorchShapes
+import Agentica.Ml.Tensor.ShapeRules.Proofs.Window
+import Agentica.Ml.Tensor.ShapeRules.Proofs.WindowShapes
+import Agentica.Ml.Tensor.Shapes
+import Agentica.Ml.Tensor.Window
 import Agentica.Model.BatchMatmul
 import Agentica.Model.Broadcast
 import Agentica.Model.Gqa
